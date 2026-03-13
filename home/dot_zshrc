@@ -20,7 +20,17 @@ COMPLETION_WAITING_DOTS="true"
 # Custom plugins may be added to $ZSH_CUSTOM/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 # Add wisely, as too many plugins slow down shell startup.
-[[ -z "${plugins[*]}" ]] && plugins=(git fzf extract fzf-tab zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search)
+[[ -z "${plugins[*]}" ]] && plugins=(git fzf extract fzf-tab zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search nvm)
+
+# Only enable lazy nvm when NOT inside VS Code
+if [[ -z "$VSCODE_PID" ]]; then
+  zstyle ':omz:plugins:nvm' autoload yes
+  zstyle ':omz:plugins:nvm' lazy yes
+  zstyle ':omz:plugins:nvm' lazy-cmd node bun turbo bunx pnpm pnpx
+else
+  # Inside VS Code → load normally
+  zstyle ':omz:plugins:nvm' autoload yes
+fi
 
 # Load zsh-completions
 fpath+=${ZSH_CUSTOM:-${ZSH:-~/.oh-my-zsh}/custom}/plugins/zsh-completions/src
@@ -90,7 +100,6 @@ alias mkdir='mkdir -p'
 
 # I often fuck up commands.
 eval $(thefuck --alias)
-
 
 export FZF_BASE=/usr/share/fzf
 
