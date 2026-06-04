@@ -2,56 +2,75 @@
 
 # Script to set EXIF data for sequential images
 # Works on both macOS and Linux with zsh
+# Usage: ./set_exif.zsh [/path/to/folder]  (defaults to current directory)
 
 # Configuration
 TIMEZONE="Europe/Rome"
 CAMERA_MAKE="Ricoh"
 CAMERA_MODEL="FF-3 AF"
-FILE_PREFIX="000001030"
-FILE_EXTENSION="jpg"
-START_NUM=1
-END_NUM=38
 
-# Detect OS for date command syntax
-if [[ "$OSTYPE" == "darwin"* ]]; then
-    # macOS
-    DATE_CMD="date -v+\${seconds}S"
+# Use first argument if provided, otherwise use PWD
+# Use quoting carefully to handle spaces and colons
+if [[ $# -gt 0 ]]; then
+    TARGET_DIR="$*"
 else
-    # Linux
-    DATE_CMD="date -d @\$((current_time + seconds))"
+    TARGET_DIR="$PWD"
 fi
 
-# Get current timestamp for Linux
+echo "Target directory: ${TARGET_DIR}"
+
+# Use find to collect images — avoids all zsh glob issues with special chars
+images=()
+while IFS= read -r f; do
+    images+=("$f")
+done < <(find "$TARGET_DIR" -maxdepth 1 \( -iname "*.jpg" -o -iname "*.jpeg" \) | sort)
+
+if [[ ${#images[@]} -eq 0 ]]; then
+    echo "No JPG images found in ${TARGET_DIR}"
+    exit 1
+fi
+
+TOTAL=${#images[@]}
+echo "Found ${TOTAL} images"
+
+# Get current timestamp (epoch) for Linux
 if [[ "$OSTYPE" != "darwin"* ]]; then
     current_time=$(date +%s)
 fi
 
-# Loop through images in reverse order
-for i in {38..1}; do
-    filename=$(printf "${FILE_PREFIX}%03d.${FILE_EXTENSION}" $((39-i)))
-    seconds=$i
-    
+# Detect DST offset for the timezone dynamically (+0100 or +0200)
+tz_offset=$(TZ="${TIMEZONE}" date '+%z')
+# Convert +0200 → +02:00
+tz_formatted="${tz_offset:0:3}:${tz_offset:3:2}"
+echo "Timezone offset: ${tz_formatted}"
+echo ""
+
+# Loop: image[1] gets offset TOTAL seconds (oldest), image[TOTAL] gets 1s (newest)
+for i in {1..${TOTAL}}; do
+    filename="${images[$i]}"
+    basename="${filename:t}"
+    seconds=$((TOTAL + 1 - i))
+
     if [[ "$OSTYPE" == "darwin"* ]]; then
-        # macOS
-        timestamp=$(TZ="${TIMEZONE}" eval "$DATE_CMD" '+%Y:%m:%d %H:%M:%S')
+        timestamp=$(TZ="${TIMEZONE}" date -v+${seconds}S '+%Y:%m:%d %H:%M:%S')
     else
-        # Linux
-        timestamp=$(TZ="${TIMEZONE}" eval "$DATE_CMD" '+%Y:%m:%d %H:%M:%S')
+        timestamp=$(TZ="${TIMEZONE}" date -d "@$((current_time + seconds))" '+%Y:%m:%d %H:%M:%S')
     fi
-    
-    echo "Processing $filename with timestamp: $timestamp"
-    
+
+    echo "Processing $basename → $timestamp"
+
     exiftool \
         -DateTimeOriginal="$timestamp" \
         -CreateDate="$timestamp" \
         -ModifyDate="$timestamp" \
-        -OffsetTime="+01:00" \
-        -OffsetTimeOriginal="+01:00" \
-        -OffsetTimeDigitized="+01:00" \
-        -Make="$CAMERA_MAKE" \
-        -Model="$CAMERA_MODEL" \
+        -OffsetTime="${tz_formatted}" \
+        -OffsetTimeOriginal="${tz_formatted}" \
+        -OffsetTimeDigitized="${tz_formatted}" \
+        -Make="${CAMERA_MAKE}" \
+        -Model="${CAMERA_MODEL}" \
         -overwrite_original \
         "$filename"
 done
 
-echo "Done! Processed $END_NUM images."
+echo ""
+echo "Done! Processed ${TOTAL} images."
