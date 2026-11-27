@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# chezmoi:template:left-delimiter="# {{" right-delimiter=}}
+
+# {{ template "scripts-library" }}
+
+if ! command -v kwriteconfig6 >/dev/null 2>&1; then
+  exit 0
+fi
+
+log_task "Tuning KDE compositor (no blur, instant animations)"
+kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false
+kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0
+
+if command -v qdbus6 >/dev/null 2>&1; then
+  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur >/dev/null 2>&1 || true
+  qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+fi
+
+log_green "KDE tuning applied."
