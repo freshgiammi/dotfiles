@@ -7,10 +7,49 @@ if ! command -v kwriteconfig6 >/dev/null 2>&1; then
   exit 0
 fi
 
-log_task "Tuning KDE compositor (blur on, standard animations)"
+log_task "Tuning KDE compositor (blur on, fast animations)"
 kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled true
-# 1.0 = Plasma default; lower = faster; 0 = instant.
-kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 1.0
+# 1.0 = Plasma default; lower = faster; 0 = instant. This also stiffens the spring that
+# rounds off a 3-finger desktop swipe (KWin uses spring constant = 300 / factor, damping
+# 1.1, and restarts the animation from standstill), so 0.7 = a noticeably tighter commit.
+kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0.7
+
+# Touchpad, set through KWin so it takes effect immediately *and* ends up persisted in
+# ~/.config/kcminputrc (KWin writes the value itself when the property is set).
+#   scrollFactor 1.6           - same knob as Plasma's "scroll speed": shorter, faster
+#                                swipes, closer to macOS
+#   disableWhileTyping false   - libinput blocks the touchpad for 500 ms after a key
+#                                press and treats a touch that starts while typing as a
+#                                palm (20 mm of travel before it counts). That is what
+#                                made gestures feel like they did not kick in right
+#                                after typing.
+# Other knobs, same mechanism: tapToClick, tapAndDrag, tapDragLock, middleEmulation,
+# pointerAcceleration, clickMethodClickfinger (2-finger click anywhere = right click).
+tune_touchpad() {
+  local sys obj value
+
+  qdbus6 org.kde.KWin /org/kde/KWin/InputDevice >/dev/null 2>&1 || {
+    log_yellow "KWin not reachable, skipping touchpad tuning"
+    return 0
+  }
+
+  for sys in $(qdbus6 org.kde.KWin /org/kde/KWin/InputDevice \
+                 org.freedesktop.DBus.Properties.Get \
+                 org.kde.KWin.InputDeviceManager devicesSysNames 2>/dev/null | tr -d '[],' || true); do
+    obj="/org/kde/KWin/InputDevice/${sys}"
+    value="$(qdbus6 org.kde.KWin "${obj}" org.freedesktop.DBus.Properties.Get \
+               org.kde.KWin.InputDevice touchpad 2>/dev/null || true)"
+    [[ "${value}" == "true" ]] || continue
+
+    qdbus6 org.kde.KWin "${obj}" org.freedesktop.DBus.Properties.Set \
+      org.kde.KWin.InputDevice scrollFactor 1.6 >/dev/null 2>&1 || true
+    qdbus6 org.kde.KWin "${obj}" org.freedesktop.DBus.Properties.Set \
+      org.kde.KWin.InputDevice disableWhileTyping false >/dev/null 2>&1 || true
+    log_info "Touchpad tuned: ${sys} (scrollFactor 1.6, disable-while-typing off)"
+  done
+}
+
+tune_touchpad
 
 if command -v qdbus6 >/dev/null 2>&1; then
   qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur >/dev/null 2>&1 || true
