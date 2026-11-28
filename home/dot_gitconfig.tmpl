@@ -63,13 +63,8 @@
 [protocol "file"]
   allow = always
 [core]
-	pager = delta
 	editor = nano
 	ignorecase = false
-[delta]
-	navigate = true
-  side-by-side = true
-	dark = true
 [pull]
     rebase = true
 [filter "lfs"]
@@ -77,8 +72,6 @@
     smudge = git-lfs smudge -- %f
     process = git-lfs filter-process
     required = true
-[interactive]
-	diffFilter = delta --color-only
 [merge]
 	conflictStyle = zdiff3
 {{ if lookPath "gh" }}
