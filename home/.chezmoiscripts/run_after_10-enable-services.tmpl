@@ -3,8 +3,9 @@
 
 # {{ template "scripts-library" }}
 
+# openlogi is not here: its package ships a user unit (openlogi-agent.service)
+# that is preset-enabled and re-enabled by the app itself on launch.
 services=(
-    logid
 )
 
 userservices=(
