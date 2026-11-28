@@ -12,7 +12,6 @@ packages:
       - "telegram-desktop"
       - "ghostty"
       - "gparted"
-      - "git-delta"
       - "firefox"
       - "fzf"
       - "starship"
@@ -21,13 +20,12 @@ packages:
       - "btop"
       - "nano"
       - "nano-syntax-highlighting"
-      - "steam"
       - "lact"
     yay:
       - "google-chrome"
       - "zen-browser-bin"
       - "grub-customizer"
-      - "logiops"
+      - "openlogi"
       - "pfetch"
       - "spotify"
       - "vicinae"
@@ -35,7 +33,6 @@ packages:
   darwin:
     brews:
       - "git"
-      - "git-delta"
       - "gh"
       - "gpg"
       - "pinentry-mac"
