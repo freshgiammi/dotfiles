@@ -25,12 +25,13 @@ packages:
       - "lact"
     yay:
       - "google-chrome"
+      - "zen-browser-bin"
       - "grub-customizer"
       - "logiops"
       - "pfetch"
       - "spotify"
       - "vicinae"
-      - "visual-studio-code-bin"
+      - "visual-studio-code-insiders-bin"
   darwin:
     brews:
       - "git"
