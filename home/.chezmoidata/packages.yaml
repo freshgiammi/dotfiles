@@ -20,6 +20,9 @@ packages:
       - "btop"
       - "nano"
       - "nano-syntax-highlighting"
+      - "openssh"
+      - "tailscale"
+      - "ufw"
       - "lact"
     yay:
       - "google-chrome"

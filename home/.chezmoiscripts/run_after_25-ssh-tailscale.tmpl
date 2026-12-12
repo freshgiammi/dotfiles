@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# chezmoi:template:left-delimiter="# {{" right-delimiter=}}
+
+# {{ template "scripts-library" }}
+
+# {{ if eq .chezmoi.os "linux" -}}
+# SSH server + Tailscale on Linux.
+#
+# sshd is enabled and the firewall only lets SSH in from private networks and
+# the tailnet, so the machine is reachable from the Mac at home and over
+# Tailscale anywhere else. Tailscale SSH is advertised once the node is logged
+# in (the first `sudo tailscale up --ssh` is interactive and left to the user).
+#
+# To install public keys, pass them literal or as a file path:
+#
+#   SSH_PUBKEYS=~/.ssh/id_ed25519.pub chezmoi apply
+#
+# or put them in home/dot_ssh/authorized_keys so chezmoi manages them.
+
+log_task "Setting up sshd and Tailscale"
+
+# --- sshd -----------------------------------------------------------------
+if ! command -v sshd >/dev/null 2>&1; then
+  log_red "sshd is not installed (openssh belongs in .chezmoidata/packages.yaml)"
+  exit 1
+fi
+
+sudo systemctl enable --now sshd.service
+# Reload units and restart: the first start generates host keys, and the
+# sshd drop-in applied by rootmoi only takes effect after a daemon-reload.
+sudo systemctl daemon-reload
+sudo systemctl restart sshd.service
+
+# --- authorized_keys (optional) -------------------------------------------
+if [[ -n "${SSH_PUBKEYS:-}" ]]; then
+  pubkeys="$SSH_PUBKEYS"
+  if [[ -f "$pubkeys" ]]; then
+    pubkeys="$(cat "$pubkeys")"
+  fi
+
+  install -d -m 700 "$HOME/.ssh"
+  touch "$HOME/.ssh/authorized_keys"
+  chmod 600 "$HOME/.ssh/authorized_keys"
+
+  added=0
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    if ! grep -qxF "$key" "$HOME/.ssh/authorized_keys"; then
+      printf '%s\n' "$key" >>"$HOME/.ssh/authorized_keys"
+      added=$((added + 1))
+    fi
+  done <<<"$pubkeys"
+
+  log_green "authorized_keys: ${added} key(s) added"
+else
+  log_info "No SSH_PUBKEYS set, skipping authorized_keys"
+fi
+
+# --- firewall -------------------------------------------------------------
+if command -v ufw >/dev/null 2>&1; then
+  if ! sudo ufw status | grep -q '^Status: active'; then
+    log_task "Enabling ufw (deny incoming, allow outgoing)"
+    sudo ufw default deny incoming
+    sudo ufw default allow outgoing
+    sudo ufw --force enable
+  fi
+
+  # Drop a blanket "allow 22/tcp" rule if an earlier setup left one behind.
+  for _ in 1 2; do
+    sudo ufw status |
+      grep -qE '^22/tcp[[:space:]]+ALLOW[[:space:]]+(IN[[:space:]]+)?Anywhere' || break
+    sudo ufw --force delete allow 22/tcp
+  done
+
+  # SSH from private networks only; the tailnet gets its own rule below.
+  for net in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+    if ! sudo ufw status |
+      grep -qE "^22/tcp[[:space:]]+ALLOW([[:space:]]+IN)?[[:space:]]+${net}"; then
+      sudo ufw allow from "$net" to any port 22 proto tcp comment 'ssh: private network'
+    fi
+  done
+
+  # The tailnet rule is added before Tailscale is logged in: ufw and iptables
+  # accept an interface that does not exist yet, and the rule starts matching
+  # as soon as tailscale0 appears. That keeps the whole setup to one apply.
+  # Tailscale SSH itself is served inside tailscaled and never reaches the
+  # firewall; this rule is what lets plain sshd answer on the tailnet address.
+  if sudo ufw status | grep -q 'tailscale0'; then
+    :
+  else
+    sudo ufw allow in on tailscale0 to any port 22 proto tcp comment 'ssh: tailnet' ||
+      log_yellow "Could not add the tailscale0 rule yet, re-run after 'sudo tailscale up --ssh'"
+  fi
+fi
+
+# --- tailscale ------------------------------------------------------------
+if command -v tailscale >/dev/null 2>&1; then
+  sudo systemctl enable --now tailscaled.service
+
+  state=""
+  for _ in $(seq 1 20); do
+    state="$(tailscale status --json 2>/dev/null |
+      grep -oE '"BackendState"[[:space:]]*:[[:space:]]*"[^"]*"' |
+      head -n1 |
+      sed 's/.*"\([^"]*\)"$/\1/' || true)"
+    [[ -n "$state" ]] && break
+    sleep 0.5
+  done
+
+  case "$state" in
+    Running)
+      sudo tailscale set --ssh
+      log_green "Tailscale SSH advertised"
+      ip4="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+      [[ -n "$ip4" ]] && log_c "ssh $USER@$ip4"
+      ;;
+    *)
+      log_yellow "Tailscale is '${state:-unknown}': run 'sudo tailscale up --ssh', then re-run 'chezmoi apply'"
+      ;;
+  esac
+else
+  log_info "tailscale is not installed, skipping"
+fi
+
+# --- verify ---------------------------------------------------------------
+if ss -tln 2>/dev/null | grep -qE ':22\b'; then
+  log_green "sshd is listening on port 22"
+else
+  log_red "sshd is not listening on port 22 (see: journalctl -u sshd -n 20)"
+fi
+# {{ end -}}

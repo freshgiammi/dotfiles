@@ -19,8 +19,9 @@ sudo systemctl mask \
   nvidia-hibernate.service 2>/dev/null || true
 
 # --- Boot-time services ---------------------------------------------------
+# tailscaled is not disabled here: 25-ssh-tailscale keeps it enabled, since
+# SSH from outside the home network goes through it.
 sudo systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
-sudo systemctl disable --now tailscaled.service 2>/dev/null || true
 sudo systemctl daemon-reload
 
 # --- chwd can re-add the nvidia modules to the initramfs -------------------
