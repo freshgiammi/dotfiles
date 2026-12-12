@@ -1,0 +1,3 @@
+{{ if ne .chezmoi.os "linux" -}}
+etc/systemd/system/sshd.service.d/override.conf
+{{ end -}}
