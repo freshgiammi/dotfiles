@@ -1,5 +1,5 @@
-{{- $name := "Gianmarco Rengucci" -}}
-{{- $email := "rengucci.gianmarco@gmail.com" -}}
+{{- $name := "" -}}
+{{- $email := "" -}}
 
 {{- if hasKey . "name" -}}
 {{-   $name = .name -}}
@@ -15,6 +15,17 @@
 {{- $email = promptString "❔ What is your email" $email | lower -}}
 {{- writeToStdout (printf "✅ Email set as '%s'\n" $email) -}}
 
+{{- $signingkey := "6DDFD1C97844C222" -}}
+{{- if eq .chezmoi.os "linux" -}}
+{{-   $signingkey = "64C163F344E4E658" -}}
+{{- end -}}
+{{- if hasKey . "signingkey" -}}
+{{-   $signingkey = .signingkey -}}
+{{- end -}}
+
+{{- $signingkey = promptString "❔ GPG signing key id" $signingkey -}}
+{{- writeToStdout (printf "✅ Signing key set as '%s'\n" $signingkey) -}}
+
 sourceDir: "{{ .chezmoi.workingTree }}"
 
 diff:
@@ -27,3 +38,4 @@ status:
 data:
   name: "{{ $name }}"
   email: "{{ $email }}"
+  signingkey: "{{ $signingkey }}"
