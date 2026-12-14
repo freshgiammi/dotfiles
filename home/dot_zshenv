@@ -1,0 +1,25 @@
+# Always sourced by zsh, for every shell (interactive or not, login or not), so
+# tools that spawn non-interactive shells (e.g. VS Code extensions) find node and
+# the user's bin directories. Keep it silent and fast.
+
+typeset -U path
+
+export BUN_INSTALL="$HOME/.bun"
+
+if [[ "$OSTYPE" == darwin* ]]; then
+  export PNPM_HOME="${PNPM_HOME:-$HOME/Library/pnpm}"
+else
+  export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
+fi
+
+path=( "$HOME/bin" "$HOME/.local/bin" "$BUN_INSTALL/bin" "$PNPM_HOME/bin" $path )
+
+# nvm: the newest install of the default alias ("26", "v26" or "26.15.0"), or the
+# newest install when the alias matches none. The glob qualifiers make a missing
+# directory silent and pick the highest version first.
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+[[ -r "$NVM_DIR/alias/default" ]] && __nvm_want=$(<"$NVM_DIR/alias/default")
+__nvm_bin=( "$NVM_DIR/versions/node/v${__nvm_want#v}"*(N/nOn[1]) )
+(( $#__nvm_bin )) || __nvm_bin=( "$NVM_DIR"/versions/node/v*(N/nOn[1]) )
+(( $#__nvm_bin )) && path=( "$__nvm_bin[1]/bin" $path )
+unset __nvm_want __nvm_bin
