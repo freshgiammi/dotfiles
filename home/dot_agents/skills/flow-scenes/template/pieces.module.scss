@@ -1,0 +1,98 @@
+/* The scene's own variables, read from the site's tokens: map them here once, and every piece reads only these.
+   Put `look` on each scene's Stage. Replace the right-hand sides with the site's tokens. */
+.look {
+  --scene-ground: var(--ground);
+  --scene-raised: color-mix(in srgb, var(--ink) 7%, var(--ground));
+  --scene-panel: color-mix(in srgb, var(--ink) 4%, var(--ground));
+  --scene-line: var(--line);
+  --scene-line-soft: var(--line-soft);
+  --scene-accent: var(--accent);
+  --scene-ink: var(--ink);
+  --scene-faint: var(--ink-faint);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* A floating piece on the page's ground, with no window around it. It arrives by rising a few pixels into place. */
+.card {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--scene-raised);
+  color: var(--scene-ink);
+  box-shadow:
+    inset 0 0 0 1px var(--scene-line-soft),
+    0 10px 28px rgb(0 0 0 / 38%);
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+  transition:
+    opacity 0.5s var(--ease-out),
+    transform 0.6s var(--ease-out);
+}
+
+.card[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+.card[data-quiet] {
+  background: var(--scene-panel);
+  box-shadow: inset 0 0 0 1px var(--scene-line-soft);
+}
+
+.card[data-quiet][data-on] {
+  opacity: 0.62;
+}
+
+.card[data-flush] {
+  padding: 4px;
+}
+
+.card[data-flow] {
+  position: relative;
+}
+
+.line {
+  fill: none;
+  stroke: var(--scene-accent);
+  stroke-width: 1.25;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 0.75s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s linear;
+}
+
+.line[data-tone="hub"] {
+  stroke: var(--scene-faint);
+}
+
+.line[data-tone="quiet"] {
+  stroke: var(--scene-line);
+}
+
+.line[data-on] {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+.knot {
+  fill: var(--scene-ground);
+  stroke: var(--scene-accent);
+  stroke-width: 1.25;
+  opacity: 0;
+  transition:
+    opacity 0.3s var(--ease-out),
+    stroke 0.4s var(--ease-out),
+    fill 0.4s var(--ease-out);
+}
+
+.knot[data-tone="hub"],
+.knot[data-tone="quiet"] {
+  stroke: var(--scene-faint);
+}
+
+.knot[data-on] {
+  opacity: 1;
+}

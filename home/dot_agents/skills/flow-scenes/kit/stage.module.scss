@@ -1,0 +1,57 @@
+// In a layer, so a scene's own rules on these elements win whatever order the stylesheets load in.
+@layer scene-kit {
+  .box {
+    position: relative;
+    width: 100%;
+    margin-inline: auto;
+  }
+
+  // Pins the type every scene is designed against, so the host page's text styles never reach in.
+  .stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    font-family: system-ui, sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    font-style: normal;
+    line-height: normal;
+    letter-spacing: normal;
+    text-align: start;
+    text-transform: none;
+    white-space: normal;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+  }
+
+  // Reduced motion, or no script: the poster at rest.
+  .stage[data-resting] *,
+  .stage[data-resting] *::before,
+  .stage[data-resting] *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  // Off screen or in a hidden tab: nothing moves until the run starts again.
+  .stage[data-offscreen],
+  .stage[data-offscreen] *,
+  .stage[data-offscreen] *::before,
+  .stage[data-offscreen] *::after {
+    transition: none !important;
+    animation-play-state: paused !important;
+  }
+
+  // First paint and a layout switch: pieces land in place instead of travelling there.
+  .stage[data-landing] *,
+  .stage[data-landing] *::before,
+  .stage[data-landing] *::after {
+    transition: none !important;
+  }
+}
