@@ -1,0 +1,26 @@
+{
+  "lastChangelogVersion": "1.9.0",
+  "defaultProvider": "opencode-go",
+  "defaultModel": "kimi-k3",
+  "defaultThinkingLevel": "high",
+  "packages": [
+    "npm:@ogulcancelik/pi-ghostty-theme-sync",
+    "npm:@juicesharp/rpiv-ask-user-question",
+    "npm:@juicesharp/rpiv-todo"
+  ],
+  "theme": "ghostty-sync-5023ce05",
+  "tuiMode": "fullscreen",
+  "terminal": {
+    "showTerminalProgress": true
+  },
+  "collapseChangelog": true,
+  "compaction": {
+    "enabled": false
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  }
+}
