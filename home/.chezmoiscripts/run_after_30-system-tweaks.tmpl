@@ -3,6 +3,7 @@
 
 # {{ template "scripts-library" }}
 
+# {{ if eq .chezmoi.os "linux" }}
 # XPS 9500 tweaks: keep the dGPU powered down, use s2idle (S3 resume hangs on
 # this firmware), and remove boot-time work that delays the desktop.
 
@@ -76,3 +77,4 @@ if ((rebuild)); then
 fi
 
 log_green "System tweaks applied."
+# {{ end }}
