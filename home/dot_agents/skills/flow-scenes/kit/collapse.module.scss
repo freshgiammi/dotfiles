@@ -1,0 +1,50 @@
+// In a layer, so a scene's own rules on these elements win whatever order the stylesheets load in.
+@layer scene-kit {
+  // The row's height runs on a grid track: 0fr folds it, 1fr gives the content its own height, whatever it is.
+  .collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.25s ease-in;
+  }
+
+  // Opening, the content fades in once the space has begun to open, so it never hangs over what is below.
+  .collapse[data-expanded] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.3s ease-out 0.15s;
+  }
+
+  // A few pixels of room, so a ring or a shadow on the content is not shaved while it moves.
+  .window {
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+  }
+
+  // Settled open, nothing clips, so a popover can hang off the row.
+  .collapse[data-expanded] > .window {
+    overflow: visible;
+    transition: overflow 0s 0.45s;
+    transition-behavior: allow-discrete;
+  }
+
+  .content {
+    display: grid;
+    min-width: 0;
+  }
+
+  .collapse[data-entry="drop"] .content {
+    translate: 0 -10px;
+    transition: translate 0.3s ease-in;
+  }
+
+  .collapse[data-entry="drop"][data-expanded] .content {
+    translate: none;
+    transition: translate 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+  }
+}

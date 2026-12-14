@@ -1,0 +1,108 @@
+/* The stage draws no ground of its own; it only cuts what moves past its edge. */
+.scene [data-ss-stage] {
+  overflow: hidden;
+}
+
+/* The loop turns over out of sight: the scene fades whole, goes back to its start, and fades in empty. */
+.fade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.7s var(--ease-out);
+}
+
+.fade[data-shown] {
+  opacity: 1;
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A phone: one column of cards in the flow. */
+.column {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  display: grid;
+}
+
+/* The gap under a step folds with it. */
+.step {
+  margin-bottom: 8px;
+}
+
+.request {
+  display: grid;
+  gap: 4px;
+}
+
+/* The trailing badge sits in a fixed last column, so every row's trail starts at the same x. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.key {
+  color: var(--scene-faint);
+  font-size: 11px;
+}
+
+.title {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Every value stacked in one cell, as wide as the widest; only the one shown is seen. */
+.swap {
+  display: grid;
+  justify-items: end;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 0.35s var(--ease-out);
+}
+
+.swap > [data-shown] {
+  opacity: 1;
+}
+
+/* A faint fill of its hue, the text in the hue, no ring. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: 11px;
+}
+
+.badge svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.badge[data-tone="running"] {
+  --tone: var(--scene-accent);
+}
+
+.badge[data-tone="done"] {
+  --tone: var(--success, #6fcf97);
+}
