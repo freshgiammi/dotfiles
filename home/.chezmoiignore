@@ -1,1 +1,14 @@
 .oh-my-zsh/cache/*
+{{ if ne .chezmoi.os "linux" -}}
+.local/bin/rootmoi
+.local/share/color-schemes
+.local/share/plasma
+.config/chrome-flags.conf
+.config/vicinae
+.config/rootmoi
+.config/openlogi
+{{ end -}}
+{{ if ne .chezmoi.os "darwin" -}}
+Library
+{{ end -}}
+**/node_modules

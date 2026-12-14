@@ -3,7 +3,7 @@
 
 # {{ template "scripts-library" }}
 
-
+# {{ if eq .chezmoi.os "linux" }}
 rootmoi_path='# {{ joinPath .chezmoi.homeDir ".local/bin/rootmoi" }}'
 original_args=(
   # {{ rest .chezmoi.args | quoteList | join " " }}
@@ -59,3 +59,4 @@ done
 log_task "Applying root dotfiles"
 log_c "rootmoi" "${args[@]}"
 exec "${rootmoi_path}" "${args[@]}"
+# {{ end }}

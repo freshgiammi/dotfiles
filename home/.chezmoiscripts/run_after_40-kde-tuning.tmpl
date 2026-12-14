@@ -3,6 +3,7 @@
 
 # {{ template "scripts-library" }}
 
+# {{ if eq .chezmoi.os "linux" }}
 if ! command -v kwriteconfig6 >/dev/null 2>&1; then
   exit 0
 fi
@@ -57,3 +58,4 @@ if command -v qdbus6 >/dev/null 2>&1; then
 fi
 
 log_green "KDE tuning applied."
+# {{ end }}
