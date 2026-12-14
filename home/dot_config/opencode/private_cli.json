@@ -1,0 +1,21 @@
+{
+  "theme": {
+    "name": "opencode"
+  },
+  "diffs": {
+    "wrap": "word"
+  },
+  "session": {
+    "sidebar": "hide",
+    "scrollbar": true,
+    "thinking": "show",
+    "markdown": "rendered",
+    "tps": true,
+    "permissions": "autoaccept"
+  },
+  "animations": true,
+  "plugins": [],
+  "tabs": {
+    "mode": "on"
+  }
+}

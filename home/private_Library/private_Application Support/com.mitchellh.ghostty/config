@@ -1,0 +1,22 @@
+shell-integration-features = ssh-terminfo,ssh-env
+
+
+# aesthetics
+background-opacity = 0.85
+background-blur=true
+background=#000000
+macos-titlebar-style = tabs
+
+# typography
+font-family = JetBrainsMono Nerd Font Mono
+font-size=12
+font-thicken=true
+font-thicken-strength=1
+adjust-cell-height=1
+
+
+# theme
+theme = Vesper
+palette-generate = true
+palette-harmonious = true
+bold-color = bright
