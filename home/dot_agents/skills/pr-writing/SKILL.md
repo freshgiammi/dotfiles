@@ -1,6 +1,6 @@
 ---
 name: pr-writing
-description: "Write PR-facing prose for a code change: a PR description, a commit message, or a change summary. Load before writing or editing any of those, including when the user only asked you to commit, open a PR, or land a change and the prose is an implied step."
+description: "Write PR-facing prose for a code change: a PR description, a commit message, a change summary, or a GitHub comment posted on the user's behalf (a PR comment, an inline review comment, a reply to a reviewer or bot, the note before resolving a thread). Load before writing or posting any of those, including when the user only asked you to commit, open a PR, land a change or address feedback and the prose is an implied step."
 ---
 
 # PR writing
@@ -18,6 +18,7 @@ Pick the shape that matches the change:
 - **PR description**
 - **Commit message**
 - **Change summary**, for chat or a status update
+- **Comment**, posted on GitHub on the user's behalf
 
 ## PR description
 
@@ -158,6 +159,49 @@ its impact; the file-by-file account stays in the diff.
 
 Short bullets, mechanism and consequence each.
 
+## Comment
+
+A top-level PR comment, an inline review comment, a reply to a reviewer or a
+bot, or the explanation posted before resolving a thread. A comment carries
+its own signature, in place of the PR description's note under
+[Identity](#identity):
+
+```md
+> [!NOTE]
+> 🤖 **<model_name> via <agent_harness>, on behalf of <github_login>**
+
+<comment>
+
+<!-- claude:agent-reply -->
+```
+
+- The callout comes first with the comment outside it. It is the only visible
+  attribution.
+- The token sits last on its own line and stays exact. It renders as nothing
+  and lets tooling recognize your own replies.
+- `model_name` is the verified public name, or the harness name alone when the
+  model is not exposed.
+- `github_login` comes from `gh api user -q .login`.
+
+Lead with the conclusion, then the mechanism and its consequence in plain
+English, naming identifiers only where the reader needs them. Back it with
+`file:line`, command output, or a repro, and mark each claim as verified or
+judgment. Write short declarative sentences in plain words from the start. A
+one-line answer gets one line.
+
+Before and after posting:
+
+- Scan the whole comment, quotes and attachments included, for secrets and
+  private details.
+- Preview the final Markdown so the callout, quoting and blank lines render as
+  intended.
+- After posting, confirm GitHub returned the comment or review URL.
+- Resolve a thread only once its reply posted, and only when its fix is
+  pushed. A reply that asks the reviewer something or declines their request
+  leaves the thread open.
+
+Text the user asked to post verbatim is exempt from this format.
+
 ## Identity
 
 Sign every piece of PR-facing prose you post, so readers know AI wrote it and
@@ -171,11 +215,8 @@ Code" footer rather than appearing next to it.
 > 🤖 <model_name> via <agent_harness>, under guidance from the user.
 ```
 
-A PR description ends there. A review-thread reply, or any comment posted on
-your behalf, also ends with this HTML comment on its own final line. It
-renders as nothing and gives other tooling a stable token to recognize your
-own replies by, so leave its text exactly as written.
+`model_name` is the model's verified public name, or the harness name alone
+when the model is not exposed.
 
-```markdown
-<!-- claude:agent-reply -->
-```
+A PR description ends there. A comment uses the signature and the
+`<!-- claude:agent-reply -->` token under [Comment](#comment).
