@@ -1,6 +1,6 @@
 ---
 name: agent-notes
-description: The schema for every note agents keep in the agent notes folder of the vault: ledgers, handoffs, backlog items and references. Load before writing or editing any ledger, handoff or backlog note, so every machine produces the same format.
+description: The schema for every note agents keep in the agent notes folder of the vault (ledgers, handoffs, backlog items and references), and the backlog where work is parked for a future implementation, which takes precedence over memory for that. Load before writing or editing any ledger, handoff or backlog note, so every machine produces the same format, and whenever the user wants work stored or remembered for later, asks what is parked or planned, or wants a parked item refined, turned into a Jira ticket or handoff, started or closed.
 ---
 
 # Agent notes
@@ -26,8 +26,12 @@ Note paths:
 - `Projects/<owner>/<repo>/backlog/index.md` and `Projects/<owner>/<repo>/backlog/<slug>.md`
 - `Handoffs/<date>-<project-slug>-<topic>.md`
 
-`<owner>/<repo>` is the repo's origin remote. With no remote, use the project folder name. Use
+`<owner>/<repo>` is the repo's origin remote: the remote `https://github.com/acme/app` gives
+`acme/app`. With no remote, use the project folder name. Use
 `all` as the project for shared notes.
+
+Parking work, reading what is parked, or refining, handing off, starting or closing a parked item
+follows [backlog.md](backlog.md); read it before touching any backlog note.
 
 If the vault is not reachable on this machine, write the note to the scratch folder with the same
 path and the same format, and say so in your report.
@@ -64,7 +68,7 @@ Sections are always present, in the order given. Write `None.` under a section w
 - `ledger`: `## Asks`, `## Decisions`, `## Facts`, `## Open questions`.
 - `handoff`: `## Goal`, `## Where it stands`, `## Open items`, `## Next steps`, `## Suggested skills`.
 - `backlog-item`: `## What`, `## Why`, `## How`, `## Acceptance criteria`, `## Constraints`, `## Open questions`, `## Context`.
-- `backlog-index`: one entry per item, as the backlog skill describes.
+- `backlog-index`: one entry per item, as [backlog.md](backlog.md#index-format) describes.
 - `reference`: `## Summary` first, then what the note needs.
 
 ## Ledger entries

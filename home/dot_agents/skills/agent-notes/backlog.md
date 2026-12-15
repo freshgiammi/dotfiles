@@ -1,8 +1,3 @@
----
-name: backlog
-description: Park work for a future implementation in the project's backlog in the agent notes folder of the vault, which takes precedence over memory for that. Use when the user wants work stored or remembered for later, asks what is parked or planned, or wants a parked item refined, turned into a Jira ticket or handoff, started or closed.
----
-
 # Backlog
 
 The backlog holds parked work: changes to make later, each written so an agent can implement it
@@ -11,18 +6,10 @@ and give memory only the pointer described in [Recall](#recall).
 
 ## Location
 
-Park items in the project's folder in the vault: `<vault>/<folder>/Projects/<owner>/<repo>/backlog/`.
-Read `vault` and `folder` from `~/.config/agent-vault.json`, a small JSON file each machine holds,
-so the same item resolves on any machine:
-
-```json
-{ "vault": "/path/to/the/vault", "folder": "🤖 Agents" }
-```
-
-`<owner>/<repo>` is the repo's origin remote: the remote `https://github.com/acme/app` gives
-`acme/app`. With no remote, use the project folder name. An item never holds an absolute path to
-the vault or to a checkout, because those differ between machines. The backlog stays out of the
-repo and out of temp directories.
+Park items in the project's folder in the vault: `<vault>/<folder>/Projects/<owner>/<repo>/backlog/`,
+resolved as [Where the notes go](SKILL.md#where-the-notes-go) describes, so the same item resolves
+on any machine. An item never holds an absolute path to the vault or to a checkout, because those
+differ between machines. The backlog stays out of the repo and out of temp directories.
 
 ```text
 backlog/
@@ -33,8 +20,8 @@ backlog/
 
 ## Format
 
-Every note follows the `agent-notes` skill: the same frontmatter fields, the same status values and
-the same section order. Load it before writing an item. Each item below uses
+Every note follows [SKILL.md](SKILL.md): the same frontmatter fields, the same status values and
+the same section order. Read it before writing an item. Each item below uses
 the `backlog-item` type, and the index uses `backlog-index`.
 
 ## Parking an item
