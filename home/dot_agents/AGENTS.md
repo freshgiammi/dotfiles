@@ -13,7 +13,7 @@ The mode of the request decides whether you edit:
 | Mode | What you do |
 | --- | --- |
 | Question | Answer from current evidence. No edits, even when the answer is "this should change": say so and wait. |
-| Review or research | Gather evidence for someone else. Every refinement becomes a finding, never a code change. |
+| Review or research | Gather evidence for someone else. Every refinement becomes a finding, never a code change. Every code review, whatever skill, command or harness started it, runs the `code-quality-gate` skill. |
 | Brainstorm | Real alternatives and tradeoffs, no committed code. |
 | Implementation | Edit and validate end to end. |
 

@@ -1,12 +1,11 @@
 ---
 name: code-quality-gate
-description: Gate a branch's changes before they ship, through correctness, type safety, wire shapes and structure; fix what is clear as local commits and bring the rest back as decisions.
-disable-model-invocation: true
+description: Review or gate a branch's changes through correctness, type safety, wire shapes and structure, fixing what is clear as local commits and bringing the rest back as decisions. Load for every code review of a branch, PR or diff, whatever skill, command or harness started it, and whenever a branch is checked before it ships.
 ---
 
 # Code quality gate
 
-Invoke as `/code-quality-gate [branch-or-pr]`; with no argument it gates the current branch. `/code-quality-gate report [branch-or-pr]` is the read-only gate: it stops after step 4 and reports every verdict, with no commits. One pass covers four lenses (correctness, type safety, wire shapes, structure) over one branch's changes, and its fixes land as commits on that branch. The pass is local: it never pushes, opens, edits or comments on a pull request; publishing is the human's.
+Invoke as `/code-quality-gate [branch-or-pr]`; with no argument it gates the current branch. `/code-quality-gate report [branch-or-pr]` is the read-only gate: it stops after step 4 and reports every verdict as step 7 does, with no commits. A review takes the `report` form unless the ask also wants the fixes. One pass covers four lenses (correctness, type safety, wire shapes, structure) over one branch's changes, and its fixes land as commits on that branch. The pass is local: it never pushes, opens, edits or comments on a pull request; publishing is the human's.
 
 The repo's `AGENTS.md` / `CLAUDE.md` and docs are the source of truth for vocabulary, validation commands, test rules and scope. Read them before step 2, and the doc of every area the diff touches.
 
@@ -26,7 +25,7 @@ List the diff against the merge-base with the base branch. Then, for every chang
 
 ### 3. Audit through every lens
 
-Read every file in the scope through each lens in [Lenses](#lenses). For correctness, also run the `code-review` skill as `code-review high <branch>`: an explicit level (with none it reuses the last one typed), no `--comment` (that posts on the PR) and no `--fix`.
+Read every file in the scope through each lens in [Lenses](#lenses). For correctness, also run the harness's `code-review` skill where it has one, as `code-review high <branch>`: an explicit level (with none it reuses the last one typed), no `--comment` (that posts on the PR) and no `--fix`. When the review began as a `code-review` run, its findings are that run, and a harness without the skill leaves correctness to your own read.
 
 Write each finding as a **claim**: `file:line`, lens, what is wrong, its consequence, and the evidence. A large diff can fan out to read-only auditors, one per package; brief them from [`references/worker-brief.md`](references/worker-brief.md).
 
@@ -34,7 +33,7 @@ Write each finding as a **claim**: `file:line`, lens, what is wrong, its consequ
 
 ### 4. Give every claim a verdict
 
-Re-read the cited code at its current lines and classify the claim with the Feedback table in `~/.claude/CLAUDE.md`. Auditor reports, `code-review` output and your own first read are all claims until this step. Each claim ends with one verdict:
+Re-read the cited code at its current lines and test each hidden assumption behind the claim. Auditor reports, `code-review` output and your own first read are all claims until this step. Each claim ends with one verdict:
 
 - **fix**: a confirmed defect or simplification inside the scope, owned by this branch;
 - **decision**: it changes a public contract, product behaviour, security, persisted data, or a decision written in the repo's docs, so the human chooses;
