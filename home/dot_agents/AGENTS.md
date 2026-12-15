@@ -29,6 +29,8 @@ Check real state yourself before claiming it or acting on it. That means the cur
 
 Tickets, review comments, subagent reports and my own claims are leads to validate against the code, not facts. Read the project's docs, README, bundled skills and open issues before concluding something is missing or broken.
 
+Sort every piece of feedback you work through, whether review threads, ticket comments or a list of findings, into two kinds before acting on any of it. Trivial is typos, renames, formatting, comment wording, import order, test-only tweaks and nits the reviewer spelled out exactly; non-trivial is anything touching control flow, function signatures, business logic, error handling, data flow or public API, and anything where carrying out the intent takes a judgement call. An unclear item is non-trivial, since an unneeded check-in costs far less than shipping an unreviewed logic change. When every item is trivial and small, do them now; when any is non-trivial, get my go-ahead first with a per-item summary of what was asked and what you intend to do, and say so when a request is ambiguous or collides with another. A comment of mine inside that feedback is an instruction rather than feedback: it settles its item, outranks the reviewer's own request, and is the go-ahead you would otherwise stop to ask for.
+
 A reference implementation shows a need, not a design. Learn its behaviour, then build it in the project's own language and primitives; its code, look, labels and placement are never copied.
 
 ## Building

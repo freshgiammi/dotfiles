@@ -43,7 +43,7 @@ Push, with `--force-with-lease` only after rebasing a branch that this run owns.
 
 ## 4. Review rounds (with `--review N`)
 
-Each round runs the `code-review` skill on the PR's diff and verifies every finding against the code. It fixes the confirmed ones at their owner, including every sibling, then commits, pushes and starts the next round. Stop after N rounds or when a round confirms nothing. Unresolved review threads from people go through `pr-feedback-workflow`, not this loop.
+Each round runs the `code-review` skill on the PR's diff and verifies every finding against the code. It fixes the confirmed ones at their owner, including every sibling, then commits, pushes and starts the next round. Stop after N rounds or when a round confirms nothing. Unresolved review threads from people are handled the way the global AGENTS.md defines "address the feedback", with replies written by `pr-writing`, not in this loop.
 
 **Done when** the last round confirmed nothing, or N rounds ran and their findings are fixed or listed as open.
 
