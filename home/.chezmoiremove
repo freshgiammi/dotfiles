@@ -2,7 +2,9 @@
 .agents/skills/dither-assets
 .agents/skills/leaving-pr-comments
 .agents/skills/pr-feedback-workflow
+.agents/skills/unslop
 .claude/skills/backlog
 .claude/skills/dither-assets
 .claude/skills/leaving-pr-comments
 .claude/skills/pr-feedback-workflow
+.claude/skills/unslop

@@ -334,16 +334,6 @@
       "sourceUrl": "https://github.com/emilkowalski/skills.git",
       "updatedAt": "2026-12-17T12:53:54.907Z"
     },
-    "unslop": {
-      "commit": "35a90942a7f02e1ebbc2443643179815f2147954",
-      "installedAt": "2026-09-17T10:37:21.758Z",
-      "skillFolderHash": "3319d5baa095167501a128703a008446dd099d0c",
-      "skillPath": "pstack/skills/unslop/SKILL.md",
-      "source": "cursor/plugins",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/cursor/plugins.git",
-      "updatedAt": "2026-11-18T17:13:40.027Z"
-    },
     "wait-what": {
       "installedAt": "2026-09-16T13:16:56.986Z",
       "skillFolderHash": "c8b050e6b8c711be1a9008ceacb2126914f0763e",

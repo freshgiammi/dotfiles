@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 An AGENTS.md is a distillation of how the user corrects agents. Every correction that recurs is a rule the file failed to carry, either because the rule is missing or because its wording didn't change behaviour. This skill reads what the user typed since the last run, weighs it against the installed file, and proposes a revised file that passes the same checks every time. `AGENTS.md` holds the content and `CLAUDE.md` is a symlink to it, so every harness reads one file. Nothing is written to the target until the user approves.
 
-Load `writing-for-agents` before drafting: the file is always-loaded agent context, and its rules on leading words, negation, no-ops and sprawl apply in full. The copy rubric is `~/.agents/skills/unslop/SKILL.md`.
+Load `writing-for-agents` before drafting: the file is always-loaded agent context, and its rules on leading words, negation, no-ops and sprawl apply in full. Keep the copy plain: no em dashes, no filler, no clipped comma-chained fragments.
 
 ## Scope
 
@@ -65,7 +65,7 @@ Then revalidate:
 1. Run `python3 ~/.agents/skills/distill-agents-md/check.py <draft> --projects $RUN/projects.txt --baseline <target>`, adding `--root <repo>` in project scope so relative links are checked. It fails on em dashes, names from `projects.txt`, pointers that don't resolve, a bullet-heavy layout, and growth of more than 25% over the installed file. Fix and rerun until it prints `ok`.
 2. Grep the draft for names the script can't know: tools, harnesses, model tiers, products and people from this run's quotes. Global scope allows none; project scope allows the repo's own.
 3. Read the draft once as a fresh agent would: every rule traces to a lesson in the tally, no two rules say the same thing, nothing duplicates TASTE.md, the playbook or (in project scope) the global file, and no sentence is a no-op.
-4. Pass the draft through the unslop rubric.
+4. Check the copy against the plain-writing rules: no em dashes, no filler, no clipped comma-chained fragments.
 
 **Done when** `check.py` prints `ok` and steps 2 to 4 found nothing left to fix.
 
