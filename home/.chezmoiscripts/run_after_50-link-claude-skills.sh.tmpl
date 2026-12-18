@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+agents_skills="{{ .chezmoi.homeDir }}/.agents/skills"
+claude_skills="{{ .chezmoi.homeDir }}/.claude/skills"
+
+[ -d "$agents_skills" ] || exit 0
+mkdir -p "$claude_skills"
+
+# Drop links this script owns when their skill folder is gone.
+for link in "$claude_skills"/*; do
+  [ -L "$link" ] || continue
+  case "$(readlink "$link")" in
+    ../../.agents/skills/*)
+      [ -e "$link" ] || rm "$link"
+      ;;
+  esac
+done
+
+# Link every agents skill into Claude, leaving real directories alone.
+for skill in "$agents_skills"/*; do
+  [ -d "$skill" ] || continue
+  name=$(basename "$skill")
+  link="$claude_skills/$name"
+  target="../../.agents/skills/$name"
+  if [ -L "$link" ]; then
+    [ "$(readlink "$link")" = "$target" ] || ln -sfn "$target" "$link"
+  elif [ ! -e "$link" ]; then
+    ln -s "$target" "$link"
+  fi
+done
