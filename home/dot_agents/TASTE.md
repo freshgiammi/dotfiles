@@ -15,7 +15,7 @@ What I like and don't like in interfaces, mockups and the copy in them. These ar
 - **Show, don't narrate.** No block of reasoning beside a mockup, a design page or a report. A frame gets a label of a few words; a tradeoff is a mark on the frame, a row in a table or a before/after pair; the rest is left out. Text is the last way to convey something, never the first.
   Why: "i absolutely hate how you dump your reasoning as texts blocks. be smarter about how info can be conveyed, you don't need to use this much text always".
   <!-- 2026-12-09 -->
-- Copy follows the unslop rubric (`~/.agents/skills/unslop/SKILL.md`).
+- Copy stays plain: no em dashes, no filler, no clipped comma-chained fragments.
 
 ## Layout
 

@@ -26,7 +26,7 @@ Every check that did not run keeps its row, with its reason and the step that wo
 
 - Lead with results. The Status list carries the checks, so the bullets state what changed and do not narrate the steps.
 - Use the words the user used. Spell out any shorthand they have not used.
-- Prose follows the unslop rubric in `~/.agents/skills/unslop/SKILL.md`.
+- Prose stays plain: no em dashes, no filler, no clipped comma-chained fragments.
 - Paths are absolute. Threads link as `[title](/t/<id>)`, pull requests as `[repo#number](/pull-requests/owner/repo/number)`.
 - Each number comes from a run or read in this turn, with what it measured.
 - The first screen, from the title through Status, fits without scrolling. The prose stays near 300 words.
