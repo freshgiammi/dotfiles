@@ -20,7 +20,7 @@ The repo is public, so a change carries only what anyone may read: no secrets, n
 
 ## Agent skills
 
-`home/dot_agents/skills` tracks the user's own skills. Skills that skills.sh installs are recorded in `home/dot_agents/dot_skill-lock.json` instead, and `scripts/check-skills-lock.sh` enforces the split in the pre-commit hook and in CI.
+`home/dot_agents/skills` tracks the user's own skills. Skills that skills.sh installs are recorded in `home/dot_agents/dot_skill-lock.json` instead, and `scripts/check-skills-lock.sh` enforces the split in the pre-commit hook and in CI. `home/.chezmoiscripts/run_after_50-link-claude-skills.sh.tmpl` links every skill folder in `~/.agents/skills` into `~/.claude/skills` on apply and leaves real directories there alone, so Claude needs no copied skill folder.
 
 ## Git
 
