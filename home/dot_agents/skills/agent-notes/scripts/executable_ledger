@@ -1,0 +1,828 @@
+#!/usr/bin/env python3
+"""ledger: one repo's agent ledger, written through a lock and read without one."""
+
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+KINDS = ("A", "D", "F", "Q")
+KIND_WORD = {"ask": "A", "decision": "D", "fact": "F", "question": "Q"}
+KIND_HEADING = {
+    "A": "## Asks",
+    "D": "## Decisions",
+    "F": "## Facts",
+    "Q": "## Open questions",
+}
+HEADING_KIND = {v: k for k, v in KIND_HEADING.items()}
+SECTION_ORDER = ["## Asks", "## Decisions", "## Facts", "## Open questions"]
+INITIAL_STATUS = {"A": "open", "D": "active", "F": "current", "Q": "open"}
+LIVE_STATUSES = {
+    "A": ("open", "standing", "waiting", "deferred"),
+    "D": ("active",),
+    "F": ("current",),
+    "Q": ("open",),
+}
+FINAL_DESCRIPTION = {
+    "A": "done, dropped",
+    "D": "reversed by <ID>",
+    "F": "stale",
+    "Q": "answered by <ID>",
+}
+MAX_TEXT_BYTES = 200
+BUDGET_BYTES = 30 * 1024
+
+ENTRY_RE = re.compile(
+    r"^- \*\*([ADFQ])(\d+)\*\* · (\d{4}-\d{2}-\d{2}) · "
+    r"(reversed by [DQA]\d+|answered by [DQA]\d+|open|standing|waiting|deferred|done|dropped|active|current|stale)"
+    r"\. (.+)$"
+)
+ID_RE = re.compile(r"^([ADFQ])(\d+)$")
+LINK_RE = re.compile(r"^(?:reversed by|answered by) ([DQA]\d+)$")
+TEXT_ID_RE = re.compile(r"\b[ADFQ]\d+\b")
+FLOOR_ITEM_RE = re.compile(r"^([ADFQ])\s*:\s*(\d+)$")
+
+
+class LedgerError(Exception):
+    pass
+
+
+class Entry(object):
+    def __init__(self, kind, num, date, status, text, label, lineno):
+        self.kind = kind
+        self.num = num
+        self.date = date
+        self.status = status
+        self.text = text
+        self.label = label
+        self.lineno = lineno
+
+    @property
+    def id(self):
+        return "%s%d" % (self.kind, self.num)
+
+    def line(self):
+        return "- **%s** · %s · %s. %s" % (self.id, self.date, self.status, self.text)
+
+
+class LiveFile(object):
+    def __init__(self, path, meta_items, floor, entries):
+        self.path = path
+        self.meta_items = meta_items
+        self.floor = floor
+        self.entries = entries
+
+
+class ArchiveFile(object):
+    def __init__(self, path, label, entries):
+        self.path = path
+        self.label = label
+        self.entries = entries
+
+
+def today_str():
+    return datetime.date.today().isoformat()
+
+
+def valid_date(value):
+    try:
+        datetime.date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
+
+def text_problem(text):
+    if not text.strip():
+        return "text is empty; write one sentence"
+    if "\n" in text or "\r" in text:
+        return "text must be one line, with no newline; split it into more entries"
+    length = len(text.encode("utf-8"))
+    if length > MAX_TEXT_BYTES:
+        over = length - MAX_TEXT_BYTES
+        return (
+            "text is %d bytes, over the %d-byte cap by %d; shorten it to one sentence "
+            "and put evidence in the PR or commit"
+            % (length, MAX_TEXT_BYTES, over)
+        )
+    return None
+
+
+def status_allowed(kind, status, live):
+    if live:
+        return status in LIVE_STATUSES[kind]
+    if kind == "A":
+        return status in ("done", "dropped")
+    if kind == "D":
+        return re.match(r"^reversed by [DQA]\d+$", status) is not None
+    if kind == "F":
+        return status == "stale"
+    if kind == "Q":
+        return re.match(r"^answered by [DQA]\d+$", status) is not None
+    return False
+
+
+def allowed_description(kind, live):
+    if live:
+        return ", ".join(LIVE_STATUSES[kind])
+    return FINAL_DESCRIPTION[kind]
+
+
+def parse_floor(raw, label, errors):
+    floor = {kind: 0 for kind in KINDS}
+    value = raw.strip()
+    if not (value.startswith("{") and value.endswith("}")):
+        errors.append("%s: floor must look like {A: 0, D: 0, F: 0, Q: 0}" % label)
+        return floor
+    inner = value[1:-1].strip()
+    if not inner:
+        return floor
+    seen = set()
+    for part in inner.split(","):
+        item = part.strip()
+        m = FLOOR_ITEM_RE.match(item)
+        if not m:
+            errors.append("%s: cannot read floor item '%s'" % (label, item))
+            continue
+        kind, num = m.group(1), int(m.group(2))
+        if kind in seen:
+            errors.append("%s: floor lists %s twice" % (label, kind))
+            continue
+        seen.add(kind)
+        floor[kind] = num
+    return floor
+
+
+def shorten_text(line, limit=70):
+    if len(line) <= limit:
+        return line
+    return line[: limit - 3] + "..."
+
+
+def parse_entry_line(line, label, lineno, errors, live):
+    m = ENTRY_RE.match(line)
+    if not m:
+        errors.append(
+            "%s:%d: line does not match the entry grammar: %s"
+            % (label, lineno, shorten_text(line))
+        )
+        return None
+    kind, num_s, date_s, status, text = m.groups()
+    num = int(num_s)
+    eid = kind + num_s
+    if not status_allowed(kind, status, live):
+        where = "ledger.md" if live else "the archive"
+        errors.append(
+            "%s:%d: status '%s' does not fit %s in %s; allowed: %s"
+            % (label, lineno, status, eid, where, allowed_description(kind, live))
+        )
+    if not valid_date(date_s):
+        errors.append("%s:%d: %s has an invalid date '%s'" % (label, lineno, eid, date_s))
+    problem = text_problem(text)
+    if problem:
+        errors.append("%s:%d: %s %s" % (label, lineno, eid, problem))
+    return Entry(kind, num, date_s, status, text, label, lineno)
+
+
+def parse_live(path, label, errors):
+    path = Path(path)
+    if not path.exists():
+        errors.append("%s: file not found at %s" % (label, path))
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        errors.append("%s: cannot read: %s" % (label, exc))
+        return None
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        errors.append("%s:1: missing frontmatter opening ---" % label)
+        return None
+    close_index = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            close_index = index
+            break
+    if close_index is None:
+        errors.append("%s:1: missing frontmatter closing ---" % label)
+        return None
+
+    meta_items = []
+    meta = {}
+    for index in range(1, close_index):
+        raw = lines[index].strip()
+        if not raw:
+            continue
+        if ":" not in raw:
+            errors.append("%s:%d: frontmatter line is not key: value" % (label, index + 1))
+            continue
+        key, value = raw.split(":", 1)
+        key = key.strip()
+        value = value.strip()
+        meta_items.append((key, value))
+        meta[key] = value
+    floor = {kind: 0 for kind in KINDS}
+    if "floor" not in meta:
+        errors.append("%s: frontmatter has no floor field" % label)
+    else:
+        floor = parse_floor(meta["floor"], label, errors)
+
+    entries = []
+    current_heading = None
+    seen_headings = []
+    section_counts = {}
+    placeholder_seen = set()
+    for index in range(close_index + 1, len(lines)):
+        lineno = index + 1
+        raw = lines[index]
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("## "):
+            current_heading = stripped
+            seen_headings.append(stripped)
+            if stripped not in HEADING_KIND:
+                errors.append("%s:%d: unknown section heading '%s'" % (label, lineno, stripped))
+        elif stripped == "None.":
+            if current_heading is None:
+                errors.append("%s:%d: None. before any section heading" % (label, lineno))
+            else:
+                placeholder_seen.add(current_heading)
+        elif stripped.startswith("- "):
+            if current_heading is None:
+                errors.append("%s:%d: entry before any section heading" % (label, lineno))
+                continue
+            entry = parse_entry_line(raw, label, lineno, errors, True)
+            if entry is None:
+                continue
+            expected = HEADING_KIND.get(current_heading)
+            if expected is not None and entry.kind != expected:
+                errors.append(
+                    "%s:%d: %s sits under '%s' instead of '%s'"
+                    % (label, lineno, entry.id, current_heading, KIND_HEADING[entry.kind])
+                )
+            entries.append(entry)
+            section_counts[current_heading] = section_counts.get(current_heading, 0) + 1
+        else:
+            errors.append("%s:%d: unexpected line: %s" % (label, lineno, shorten_text(raw)))
+
+    if seen_headings != SECTION_ORDER:
+        errors.append(
+            "%s: sections must be exactly %s in order; found %s"
+            % (label, ", ".join(SECTION_ORDER), ", ".join(seen_headings) or "none")
+        )
+    for heading in placeholder_seen:
+        if section_counts.get(heading, 0) > 0:
+            errors.append("%s: 'None.' sits beside entries under %s" % (label, heading))
+
+    return LiveFile(path, meta_items, floor, entries)
+
+
+def parse_archive(path, label, errors):
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        errors.append("%s: cannot read: %s" % (label, exc))
+        return ArchiveFile(path, label, [])
+    entries = []
+    for index, raw in enumerate(text.splitlines()):
+        if not raw.strip():
+            continue
+        entry = parse_entry_line(raw, label, index + 1, errors, False)
+        if entry is not None:
+            entries.append(entry)
+    return ArchiveFile(path, label, entries)
+
+
+def load_archives(archive_dir, errors):
+    archive_dir = Path(archive_dir)
+    archives = []
+    if not archive_dir.is_dir():
+        return archives
+    for path in sorted(archive_dir.glob("*.md")):
+        if not re.match(r"^\d{4}-\d{2}\.md$", path.name):
+            errors.append(
+                "ledger-archive/%s: archive files must be named YYYY-MM.md" % path.name
+            )
+            continue
+        archives.append(parse_archive(path, "ledger-archive/%s" % path.name, errors))
+    return archives
+
+
+def validate_entries(live, archives, all_entries, errors):
+    seen = {}
+    for entry in all_entries:
+        where = "%s:%d" % (entry.label, entry.lineno)
+        if entry.id in seen:
+            errors.append(
+                "%s: duplicate ID %s (first at %s)" % (where, entry.id, seen[entry.id])
+            )
+        else:
+            seen[entry.id] = where
+        if live is not None:
+            floor = live.floor.get(entry.kind, 0)
+            if entry.num <= floor:
+                errors.append(
+                    "%s: %s is not above its floor %d; run init with a lower floor or pick a new ID"
+                    % (where, entry.id, floor)
+                )
+    for entry in all_entries:
+        m = LINK_RE.match(entry.status)
+        if m:
+            target = m.group(1)
+            if target == entry.id:
+                errors.append(
+                    "%s:%d: %s links to itself" % (entry.label, entry.lineno, entry.id)
+                )
+            elif target not in seen:
+                errors.append(
+                    "%s:%d: %s links to missing %s"
+                    % (entry.label, entry.lineno, entry.id, target)
+                )
+
+
+def render_live(meta_items, floor, entries):
+    floor_value = "{" + ", ".join("%s: %d" % (k, floor.get(k, 0)) for k in KINDS) + "}"
+    lines = ["---"]
+    saw_floor = False
+    saw_updated = False
+    for key, value in meta_items:
+        if key == "floor":
+            value = floor_value
+            saw_floor = True
+        elif key == "updated":
+            value = today_str()
+            saw_updated = True
+        lines.append("%s: %s" % (key, value))
+    if not saw_updated:
+        lines.append("updated: %s" % today_str())
+    if not saw_floor:
+        lines.append("floor: %s" % floor_value)
+    lines.append("---")
+    for heading in SECTION_ORDER:
+        kind = HEADING_KIND[heading]
+        lines.append("")
+        lines.append(heading)
+        lines.append("")
+        section = [entry for entry in entries if entry.kind == kind]
+        if not section:
+            lines.append("None.")
+        else:
+            for entry in section:
+                lines.append(entry.line())
+    return "\n".join(lines) + "\n"
+
+
+def write_live(path, meta_items, floor, entries):
+    path = Path(path)
+    content = render_live(meta_items, floor, entries)
+    fd, tmp_name = tempfile.mkstemp(prefix=".ledger-", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, str(path))
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+class FileLock(object):
+    def __init__(self, path):
+        self.path = Path(path)
+        self.handle = None
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = open(str(self.path), "a+")
+        fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            self.handle.close()
+        return False
+
+
+def load_config(config_override):
+    if config_override:
+        path = Path(config_override).expanduser()
+    else:
+        path = Path.home() / ".config" / "agent-vault.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise LedgerError("vault config not found at %s; pass --config <file>" % path)
+    except OSError as exc:
+        raise LedgerError("cannot read vault config %s: %s" % (path, exc))
+    except ValueError as exc:
+        raise LedgerError("vault config %s is not valid JSON: %s" % (path, exc))
+    vault = data.get("vault")
+    folder = data.get("folder")
+    if not isinstance(vault, str) or not vault or not isinstance(folder, str):
+        raise LedgerError("vault config %s needs string fields 'vault' and 'folder'" % path)
+    return vault, folder
+
+
+def project_from_remote(url):
+    value = url.strip()
+    if value.endswith(".git"):
+        value = value[:-4]
+    m = re.search(r"[:/]([^/:]+)/([^/:]+)$", value)
+    if not m:
+        return None
+    owner, repo = m.group(1), m.group(2)
+    if not owner or not repo or owner in (".", "..") or repo in (".", ".."):
+        return None
+    return "%s/%s" % (owner, repo)
+
+
+def resolve_project(repo_override):
+    if repo_override:
+        value = repo_override.strip().strip("/")
+        parts = value.split("/")
+        if not value or len(parts) > 2 or any(p in ("", ".", "..") for p in parts):
+            raise LedgerError("--repo must look like owner/repo or a folder name")
+        return value
+    cwd = os.getcwd()
+    try:
+        result = subprocess.run(
+            ["git", "-C", cwd, "remote", "get-url", "origin"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        result = None
+    if result is not None and result.returncode == 0:
+        url = result.stdout.decode("utf-8", "replace").strip()
+        if url:
+            project = project_from_remote(url)
+            if project:
+                return project
+    name = Path(cwd).name
+    if not name:
+        raise LedgerError("cannot work out the repo folder name; pass --repo owner/repo")
+    return name
+
+
+def resolve_paths(args):
+    vault, folder = load_config(getattr(args, "config", None))
+    project = resolve_project(getattr(args, "repo", None))
+    base = Path(vault) / folder / "Projects" / project
+    return base, base / "ledger.md", base / "ledger-archive", base / "ledger.lock"
+
+
+def load_current(ledger_path, archive_dir):
+    if not ledger_path.exists():
+        raise LedgerError(
+            "no ledger at %s; run ledger init with the last IDs as --after" % ledger_path
+        )
+    errors = []
+    live = parse_live(ledger_path, "ledger.md", errors)
+    archives = load_archives(archive_dir, errors)
+    all_entries = []
+    if live is not None:
+        all_entries.extend(live.entries)
+    for archive in archives:
+        all_entries.extend(archive.entries)
+    if live is not None:
+        validate_entries(live, archives, all_entries, errors)
+    if errors:
+        raise LedgerError("existing ledger is invalid: %s (run ledger check)" % errors[0])
+    return live, archives, all_entries
+
+
+def normalize_id(value):
+    return value.strip().upper()
+
+
+def all_archive_files(archive_dir):
+    archive_dir = Path(archive_dir)
+    if not archive_dir.is_dir():
+        return []
+    return sorted(archive_dir.glob("*.md"))
+
+
+def command_init(args, base, ledger_path, archive_dir, lock_path):
+    if ledger_path.exists():
+        raise LedgerError("%s already exists; refusing to overwrite" % ledger_path)
+    floor = {kind: 0 for kind in KINDS}
+    seen = set()
+    for token in args.after or []:
+        m = ID_RE.match(token.strip().upper())
+        if not m:
+            raise LedgerError("--after takes IDs like A483 D728 F500 Q113; got '%s'" % token)
+        kind, num = m.group(1), int(m.group(2))
+        if kind in seen:
+            raise LedgerError("--after lists %s twice" % kind)
+        seen.add(kind)
+        floor[kind] = num
+    project = resolve_project(getattr(args, "repo", None))
+    today = today_str()
+    floor_value = "{" + ", ".join("%s: %d" % (k, floor[k]) for k in KINDS) + "}"
+    meta_items = [
+        ("type", "ledger"),
+        ("title", "Ledger"),
+        ("project", project),
+        ("status", "active"),
+        ("created", today),
+        ("updated", today),
+        ("floor", floor_value),
+    ]
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(lock_path):
+        write_live(ledger_path, meta_items, floor, [])
+    print("initialized %s" % ledger_path)
+
+
+def command_add(args, base, ledger_path, archive_dir, lock_path):
+    kind = KIND_WORD[args.kind]
+    text = args.text.strip()
+    problem = text_problem(text)
+    if problem:
+        raise LedgerError(problem)
+    if not ledger_path.exists():
+        raise LedgerError(
+            "no ledger at %s; run ledger init with the last IDs as --after" % ledger_path
+        )
+    with FileLock(lock_path):
+        live, archives, all_entries = load_current(ledger_path, archive_dir)
+        highest = live.floor.get(kind, 0)
+        for entry in all_entries:
+            if entry.kind == kind and entry.num > highest:
+                highest = entry.num
+        num = highest + 1
+        entry = Entry(kind, num, today_str(), INITIAL_STATUS[kind], text, "ledger.md", 0)
+        live.entries.append(entry)
+        write_live(ledger_path, live.meta_items, live.floor, live.entries)
+    print(entry.id)
+
+
+def command_status(args, base, ledger_path, archive_dir, lock_path):
+    wanted = normalize_id(args.id)
+    m = ID_RE.match(wanted)
+    if not m:
+        raise LedgerError("not an entry ID: '%s'" % args.id)
+    if not ledger_path.exists():
+        raise LedgerError("no ledger at %s" % ledger_path)
+    with FileLock(lock_path):
+        live, archives, all_entries = load_current(ledger_path, archive_dir)
+        found = None
+        for entry in live.entries:
+            if entry.id == wanted:
+                found = entry
+                break
+        if found is None:
+            archived = [e for e in all_entries if e.id == wanted]
+            if archived:
+                raise LedgerError("%s is archived; add a new entry instead" % wanted)
+            raise LedgerError("no live entry %s" % wanted)
+        if args.status not in LIVE_STATUSES[found.kind]:
+            raise LedgerError(
+                "status '%s' does not fit %s; allowed: %s"
+                % (args.status, found.id, ", ".join(LIVE_STATUSES[found.kind]))
+            )
+        if found.status != args.status:
+            found.status = args.status
+            write_live(ledger_path, live.meta_items, live.floor, live.entries)
+
+
+def command_close(args, base, ledger_path, archive_dir, lock_path):
+    wanted = normalize_id(args.id)
+    if not ID_RE.match(wanted):
+        raise LedgerError("not an entry ID: '%s'" % args.id)
+    by = normalize_id(args.by) if args.by else None
+    if by is not None and not re.match(r"^[DQA]\d+$", by):
+        raise LedgerError("--by needs an ID like D729")
+    as_value = args.as_
+    if as_value is not None and as_value not in ("done", "dropped"):
+        raise LedgerError("--as takes only 'dropped' for an ask (default is done)")
+    if not ledger_path.exists():
+        raise LedgerError("no ledger at %s" % ledger_path)
+    with FileLock(lock_path):
+        live, archives, all_entries = load_current(ledger_path, archive_dir)
+        found = None
+        for entry in live.entries:
+            if entry.id == wanted:
+                found = entry
+                break
+        if found is None:
+            if any(e.id == wanted for e in all_entries):
+                raise LedgerError("%s is already archived" % wanted)
+            raise LedgerError("no live entry %s" % wanted)
+        kind = found.kind
+        if kind == "A":
+            if by is not None:
+                raise LedgerError(
+                    "closing an ask does not take --by; add a decision and close the ask done or dropped"
+                )
+            final_status = as_value or "done"
+        elif kind == "D":
+            if as_value is not None:
+                raise LedgerError("closing a decision does not take --as; use --by <ID>")
+            if by is None:
+                raise LedgerError("closing a decision needs --by <the ID that reverses it>")
+            final_status = "reversed by %s" % by
+        elif kind == "F":
+            if as_value is not None or by is not None:
+                raise LedgerError("closing a fact takes no --by or --as; it becomes stale")
+            final_status = "stale"
+        else:
+            if as_value is not None:
+                raise LedgerError("closing a question does not take --as; use --by <ID>")
+            if by is None:
+                raise LedgerError("closing a question needs --by <the ID that answers it>")
+            final_status = "answered by %s" % by
+        if by is not None:
+            if by == found.id:
+                raise LedgerError("--by cannot point at the entry being closed")
+            if not any(e.id == by for e in all_entries):
+                raise LedgerError("--by names missing entry %s" % by)
+        closed = Entry(
+            found.kind, found.num, found.date, final_status, found.text, "ledger.md", 0
+        )
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        month = today_str()[:7]
+        archive_path = archive_dir / ("%s.md" % month)
+        with open(str(archive_path), "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(closed.line() + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        live.entries = [e for e in live.entries if e.id != wanted]
+        write_live(ledger_path, live.meta_items, live.floor, live.entries)
+
+
+def command_wake(args, base, ledger_path, archive_dir, lock_path):
+    if not ledger_path.exists():
+        raise LedgerError("no ledger at %s; run ledger init" % ledger_path)
+    content = ledger_path.read_text(encoding="utf-8")
+    size = ledger_path.stat().st_size
+    if size > BUDGET_BYTES:
+        sys.stderr.write(
+            "ledger: warning: ledger.md is %.1f KB, over the 30 KB budget; close finished items\n"
+            % (size / 1024.0)
+        )
+    sys.stdout.write(content)
+
+
+def command_find(args, base, ledger_path, archive_dir, lock_path):
+    try:
+        pattern = re.compile(args.pattern, re.IGNORECASE)
+    except re.error as exc:
+        raise LedgerError("invalid pattern '%s': %s" % (args.pattern, exc))
+    if not ledger_path.exists():
+        raise LedgerError("no ledger at %s" % ledger_path)
+    errors = []
+    live = parse_live(ledger_path, "ledger.md", errors)
+    if errors:
+        raise LedgerError("ledger is invalid: %s (run ledger check)" % errors[0])
+    entries = list(live.entries)
+    if args.all_:
+        for archive in load_archives(archive_dir, errors):
+            entries.extend(archive.entries)
+        if errors:
+            raise LedgerError("archive is invalid: %s (run ledger check)" % errors[0])
+    for entry in entries:
+        if pattern.search(entry.line()):
+            print(
+                "%s:%d  %s  %s  %s"
+                % (entry.label, entry.lineno, entry.id, entry.status, entry.text)
+            )
+
+
+def command_show(args, base, ledger_path, archive_dir, lock_path):
+    wanted = normalize_id(args.id)
+    if not ID_RE.match(wanted):
+        raise LedgerError("not an entry ID: '%s'" % args.id)
+    if not ledger_path.exists():
+        raise LedgerError("no ledger at %s" % ledger_path)
+    errors = []
+    live = parse_live(ledger_path, "ledger.md", errors)
+    if errors:
+        raise LedgerError("ledger is invalid: %s (run ledger check)" % errors[0])
+    entries = list(live.entries)
+    for archive in load_archives(archive_dir, errors):
+        entries.extend(archive.entries)
+    if errors:
+        raise LedgerError("archive is invalid: %s (run ledger check)" % errors[0])
+    by_id = {entry.id: entry for entry in entries}
+    if wanted not in by_id:
+        raise LedgerError("no entry %s" % wanted)
+    entry = by_id[wanted]
+    print(entry.line())
+    targets = []
+    m = LINK_RE.match(entry.status)
+    if m:
+        targets.append(m.group(1))
+    for text_id in TEXT_ID_RE.findall(entry.text):
+        if text_id not in targets:
+            targets.append(text_id)
+    for target in targets:
+        if target != wanted and target in by_id:
+            print(by_id[target].line())
+
+
+def command_check(args, base, ledger_path, archive_dir, lock_path):
+    errors = []
+    live = parse_live(ledger_path, "ledger.md", errors)
+    archives = load_archives(archive_dir, errors)
+    all_entries = []
+    if live is not None:
+        all_entries.extend(live.entries)
+    for archive in archives:
+        all_entries.extend(archive.entries)
+    if live is not None:
+        validate_entries(live, archives, all_entries, errors)
+    if ledger_path.exists():
+        size = ledger_path.stat().st_size
+        if size > BUDGET_BYTES:
+            sys.stderr.write(
+                "ledger: warning: ledger.md is %.1f KB, over the 30 KB budget; close finished items\n"
+                % (size / 1024.0)
+            )
+    if errors:
+        for message in errors:
+            sys.stderr.write("ledger: %s\n" % message)
+        raise LedgerError("%d problem(s) found" % len(errors))
+    print("ok")
+
+
+def build_parser():
+    global_opts = argparse.ArgumentParser(add_help=False)
+    global_opts.add_argument("--config", default=argparse.SUPPRESS, help="vault config JSON file")
+    global_opts.add_argument("--repo", default=argparse.SUPPRESS, help="owner/repo override")
+
+    parser = argparse.ArgumentParser(prog="ledger", description="Read and write a repo's agent ledger.")
+    parser.add_argument("--config", default=None, help="vault config JSON file")
+    parser.add_argument("--repo", default=None, help="owner/repo override")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("wake", parents=[global_opts], help="print ledger.md; warn above 30 KB")
+    p.set_defaults(func=command_wake)
+
+    p = sub.add_parser("add", parents=[global_opts], help="add an entry and print its ID")
+    p.add_argument("kind", choices=["ask", "decision", "fact", "question"])
+    p.add_argument("text")
+    p.set_defaults(func=command_add)
+
+    p = sub.add_parser("status", parents=[global_opts], help="change a live entry's status")
+    p.add_argument("id")
+    p.add_argument("status")
+    p.set_defaults(func=command_status)
+
+    p = sub.add_parser("close", parents=[global_opts], help="move an entry to the archive")
+    p.add_argument("id")
+    p.add_argument("--by", default=None, help="entry ID that answers a question or reverses a decision")
+    p.add_argument("--as", dest="as_", default=None, help="'dropped' for a dropped ask")
+    p.set_defaults(func=command_close)
+
+    p = sub.add_parser("find", parents=[global_opts], help="search live entries; --all adds archives")
+    p.add_argument("pattern")
+    p.add_argument("--all", dest="all_", action="store_true", help="also search archives")
+    p.set_defaults(func=command_find)
+
+    p = sub.add_parser("show", parents=[global_opts], help="print an entry and the entry it links to")
+    p.add_argument("id")
+    p.set_defaults(func=command_show)
+
+    p = sub.add_parser("check", parents=[global_opts], help="validate grammar, IDs, links and size")
+    p.set_defaults(func=command_check)
+
+    p = sub.add_parser("init", parents=[global_opts], help="create a fresh ledger.md with floors")
+    p.add_argument("--after", nargs="+", default=None, help="last used IDs, e.g. A483 D728 F500 Q113")
+    p.set_defaults(func=command_init)
+
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        base, ledger_path, archive_dir, lock_path = resolve_paths(args)
+        args.func(args, base, ledger_path, archive_dir, lock_path)
+    except LedgerError as exc:
+        sys.stderr.write("ledger: %s\n" % exc)
+        return 1
+    except OSError as exc:
+        sys.stderr.write("ledger: %s\n" % exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
