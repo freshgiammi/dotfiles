@@ -1,0 +1,321 @@
+<style>
+  .gw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .gw-head h1 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 650; }
+  .gw-head h1 a { color: inherit; text-decoration: none; }
+  .gw-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .gw-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: 16px 0 8px; }
+  .gw-label h2 { margin: 0; font-size: 14px; line-height: 1.3; }
+  .gw-band { display: flex; gap: 2px; height: 28px; border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .gw-seg { min-width: 3px; }
+  .gw-seg[data-group="good"] { background: var(--feedback-success-default); }
+  .gw-seg[data-group="go"] { background: var(--accent); }
+  .gw-seg[data-group="stay"] { background: var(--text-faint); }
+  .gw-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+  .gw-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface); }
+  .gw-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .gw-ref { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); text-decoration: none; }
+  a.gw-ref:hover { text-decoration: underline; }
+  .gw-title { margin: 0; font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--text-default); }
+  a.gw-title { color: inherit; text-decoration: none; }
+  a.gw-title:hover { text-decoration: underline; }
+  .gw-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+  .gw-foot { display: flex; align-items: center; gap: 10px; margin-top: auto; min-height: 16px; }
+  .gw-meter { flex: 1; height: 6px; border-radius: 3px; background: var(--component); overflow: hidden; min-width: 24px; }
+  .gw-meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); min-width: 3px; }
+  .gw-card[data-estimate="true"] .gw-meter i { background: var(--text-muted); }
+  .gw-card[data-verdict="stays"] .gw-meter i { background: var(--text-faint); }
+  .gw-value { font-family: var(--font-mono); font-size: 11px; line-height: 1.4; color: var(--text-muted); }
+  .gw-decision { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; margin-top: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface); font-size: 13px; line-height: 1.45; color: var(--text-default); }
+  .gw-decision .icon { color: var(--accent); margin-top: 2px; flex: none; }
+</style>
+
+<div class="gw-head">
+  <h1><a id="feature-link" href="#">Groundwork</a></h1>
+  <div class="gw-facts">
+    <span class="badge" data-tone="muted" id="fact-total"></span>
+    <span class="badge" data-tone="muted" id="fact-target"></span>
+  </div>
+</div>
+
+<div class="columns" id="charts">
+  <div id="remaining"></div>
+  <div id="out"></div>
+</div>
+
+<div class="gw-label">
+  <h2>Where the lines go</h2>
+  <div class="legend" id="band-legend"></div>
+</div>
+<div class="gw-band" id="band" role="img"></div>
+
+<div class="gw-label"><h2>Slices</h2></div>
+<div class="gw-cards" id="cards"></div>
+
+<div class="gw-decision" id="decision" hidden>
+  <i class="icon" data-icon="git-pull-request"></i>
+  <span id="decision-text"></span>
+</div>
+
+<script>
+  // Fill DATA for each run. Leave the CSS, markup and code below it unchanged.
+  const DATA = {
+    feature: { label: "PR 123", url: "https://github.com/acme/app/pull/123", total: 12000, target: 40 },
+    slices: [
+      {
+        ref: "#101",
+        short: "Parser fix",
+        url: "https://github.com/acme/app/pull/101",
+        title: "Fix the parser crash on empty input",
+        verdict: "ready",
+        lines: 1200,
+        estimate: false,
+        note: "Live on main: removes the crash on empty input",
+      },
+      {
+        ref: "#104",
+        short: "Cache layer",
+        url: "https://github.com/acme/app/pull/104",
+        title: "Cache parsed files for later calls",
+        verdict: "needs-go",
+        lines: 3600,
+        estimate: true,
+        note: "Inert on main: no caller yet; adds one public RPC",
+      },
+      {
+        ref: "3",
+        short: "Docs",
+        title: "Rewrite the guide around the new flow",
+        verdict: "held",
+        lines: 600,
+        estimate: false,
+        note: "Held: overlaps the docs rewrite already in progress",
+      },
+    ],
+    stays: {
+      ref: "123",
+      title: "The feature itself",
+      note: "Turns everything on: the switch, the UI and its migrations",
+    },
+    decision: "Cut #101 now (10%). Say go for slice 2 to reach the 40% target.",
+  };
+
+  const VERDICTS = {
+    ready: { label: "Ready", tone: "success", icon: "check", group: "good", cut: true },
+    "needs-go": { label: "Needs go", tone: "accent", icon: "circle-half", group: "go", cut: true },
+    open: { label: "Open", tone: "accent", icon: "git-pull-request", group: "good", cut: true },
+    merged: { label: "Merged", tone: "important", icon: "git-merge", group: "good", cut: true },
+    held: { label: "Held", tone: "warning", icon: "prohibit", group: null, cut: false },
+    stays: { label: "Stays", tone: "muted", icon: "git-branch", group: "stay", cut: false },
+  };
+
+  const total = DATA.feature.total;
+  const cuttable = DATA.slices.filter((slice) => VERDICTS[slice.verdict].cut);
+  const removed = cuttable.reduce((sum, slice) => sum + slice.lines, 0);
+  const remaining = Math.max(0, total - removed);
+  const hasEstimate = cuttable.some((slice) => slice.estimate) || Boolean(DATA.stays && DATA.stays.estimate);
+  const fmt = (value) => Math.round(value).toLocaleString("en-US");
+  const k = (value) => {
+    if (value === 0) return "0";
+    const scaled = value / 1000;
+    return (Number.isInteger(scaled) ? String(scaled) : scaled.toFixed(1)) + "k";
+  };
+  const compact = (value) => (value >= 1000 ? k(value) : String(Math.round(value)));
+  const share = (value) => Math.round((value / total) * 100) + "%";
+  const el = (id) => document.getElementById(id);
+
+  const featureLink = el("feature-link");
+  featureLink.textContent = "Groundwork · " + DATA.feature.label;
+  if (DATA.feature.url) featureLink.href = DATA.feature.url; else featureLink.removeAttribute("href");
+  el("fact-total").textContent = fmt(total) + " changed lines";
+  el("fact-target").textContent = DATA.feature.target != null ? "target " + DATA.feature.target + "%" : "no target";
+
+  if (!cuttable.length) el("charts").hidden = true;
+
+  const stages = ["Today"];
+  const trajectory = [total];
+  const labels = [compact(total)];
+  let running = total;
+  let estimated = false;
+  for (const slice of cuttable) {
+    running -= slice.lines;
+    estimated = estimated || Boolean(slice.estimate);
+    stages.push(slice.short);
+    trajectory.push(running);
+    labels.push((estimated ? "~" : "") + compact(running));
+  }
+  const targetLines = DATA.feature.target != null ? Math.round(total * (1 - DATA.feature.target / 100)) : null;
+  const maxY = (() => {
+    const pow = Math.pow(10, Math.floor(Math.log10(Math.max(total, 10))));
+    const step = pow / 2;
+    return Math.ceil(total / step) * step;
+  })();
+
+  const lineSeries = [
+    {
+      name: "Remaining",
+      type: "line",
+      data: trajectory,
+      symbolSize: 0,
+      color: "@accent",
+      lineStyle: { width: 2 },
+      areaStyle: { opacity: 0.12 },
+    },
+    {
+      type: "scatter",
+      data: trajectory,
+      symbolSize: 6,
+      color: "@accent",
+      silent: true,
+      tooltip: { show: false },
+      labelLayout: { hideOverlap: true },
+      label: {
+        show: true,
+        position: "top",
+        distance: 5,
+        fontSize: 10,
+        color: "@ink",
+        formatter: ({ dataIndex }) => labels[dataIndex],
+      },
+    },
+  ];
+  if (targetLines != null) {
+    lineSeries[0].markLine = {
+      silent: true,
+      symbol: "none",
+      lineStyle: { color: "@muted", type: "dashed" },
+      label: {
+        formatter: DATA.feature.target + "% target " + compact(targetLines),
+        position: "insideStartTop",
+        color: "@muted",
+        fontSize: 10,
+      },
+      data: [{ yAxis: targetLines }],
+    };
+  }
+
+  if (cuttable.length) {
+    trama.chart("#remaining", {
+      height: 260,
+      title: {
+        text: DATA.feature.label + " size after each slice",
+        subtext: "changed lines remaining" + (hasEstimate ? " · ~ estimates" : ""),
+      },
+      tooltip: { trigger: "axis", valueFormatter: (value) => fmt(value) + " lines" },
+      xAxis: { type: "category", data: stages, axisLabel: { interval: 0, fontSize: 10, hideOverlap: true } },
+      yAxis: { type: "value", min: 0, max: maxY, axisLabel: { formatter: k } },
+      series: lineSeries,
+    });
+
+    const maxBar = Math.max(...cuttable.map((slice) => slice.lines), 1);
+    const pow = Math.pow(10, Math.floor(Math.log10(maxBar)));
+    const n = maxBar / pow;
+    const niceMax = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
+
+    trama.chart("#out", {
+      height: 260,
+      title: {
+        text: "Taken out by slice",
+        subtext: "changed lines" + (hasEstimate ? " · faded bars are estimates" : ""),
+      },
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      grid: { left: 100, right: 48 },
+      xAxis: { type: "value", max: niceMax, interval: niceMax / 4, axisLabel: { formatter: k } },
+      yAxis: { type: "category", inverse: true, data: cuttable.map((slice) => slice.short), axisLabel: { fontSize: 10 } },
+      series: [
+        {
+          name: "Lines out",
+          type: "bar",
+          barWidth: 14,
+          data: cuttable.map((slice) => ({
+            value: slice.lines,
+            itemStyle: { color: slice.estimate ? "@muted" : "@accent" },
+          })),
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 10,
+            color: "@ink",
+            formatter: ({ value, dataIndex }) => (cuttable[dataIndex].estimate ? "~" : "") + fmt(value),
+          },
+        },
+      ],
+    });
+  }
+
+  const groupDefs = {
+    good: { color: "var(--feedback-success-default)", label: () => (cuttable.some((s) => s.verdict === "merged") ? "Landed" : "Ready") },
+    go: { color: "var(--accent)", label: () => "Needs go" },
+    stay: { color: "var(--text-faint)", label: () => "Stays" },
+  };
+  const groupLines = { good: 0, go: 0, stay: remaining };
+  for (const slice of cuttable) groupLines[VERDICTS[slice.verdict].group] += slice.lines;
+
+  const band = el("band");
+  band.setAttribute("aria-label", "Where the changed lines go");
+  for (const slice of cuttable) {
+    const seg = document.createElement("div");
+    seg.className = "gw-seg";
+    seg.dataset.group = VERDICTS[slice.verdict].group;
+    seg.style.flex = slice.lines + " 1 0";
+    seg.title = VERDICTS[slice.verdict].label + ": " + slice.title + " · " + (slice.estimate ? "~" : "") + fmt(slice.lines) + " lines";
+    band.appendChild(seg);
+  }
+  if (remaining > 0) {
+    const seg = document.createElement("div");
+    seg.className = "gw-seg";
+    seg.dataset.group = "stay";
+    seg.style.flex = remaining + " 1 0";
+    seg.title = "Stays in " + DATA.feature.label + " · " + (hasEstimate ? "~" : "") + fmt(remaining) + " lines";
+    band.appendChild(seg);
+  }
+
+  const legend = el("band-legend");
+  for (const key of ["good", "go", "stay"]) {
+    if (groupLines[key] <= 0) continue;
+    const item = document.createElement("span");
+    item.innerHTML = '<i class="dot" style="color: ' + groupDefs[key].color + '"></i>' + groupDefs[key].label() + " " + share(groupLines[key]);
+    legend.appendChild(item);
+  }
+
+  const fmtLines = (value) => (value >= 10000 ? "~" + k(value) : fmt(value));
+  const cardHtml = (slice, meta) => {
+    const titleTag = slice.url ? "a" : "div";
+    const titleAttr = slice.url ? ' href="' + slice.url + '"' : "";
+    const refTag = slice.url ? "a" : "span";
+    const showMeter = meta.cut || slice.verdict === "stays";
+    const est = Boolean(slice.estimate) || (slice.verdict === "stays" && hasEstimate);
+    const valueText = slice.verdict === "stays"
+      ? (est ? "~" : "") + fmtLines(slice.lines) + " left"
+      : (est ? "~" : "") + fmt(slice.lines) + " lines";
+    const width = Math.max(1, (slice.lines / total) * 100).toFixed(1);
+    const foot = showMeter
+      ? '<div class="gw-foot"><div class="gw-meter"><i style="width: ' + width + '%"></i></div><span class="gw-value">' + valueText + "</span></div>"
+      : "";
+    return (
+      '<article class="gw-card" data-verdict="' + slice.verdict + '" data-estimate="' + est + '">' +
+        '<div class="gw-top">' +
+          "<" + refTag + ' class="gw-ref"' + (slice.url ? titleAttr : "") + ">" + slice.ref + "</" + refTag + ">" +
+          '<span class="badge" data-tone="' + meta.tone + '"><i class="icon" data-icon="' + meta.icon + '"></i>' + meta.label + "</span>" +
+        "</div>" +
+        "<" + titleTag + ' class="gw-title"' + titleAttr + ">" + slice.title + "</" + titleTag + ">" +
+        '<p class="gw-note">' + slice.note + "</p>" +
+        foot +
+      "</article>"
+    );
+  };
+
+  const cards = [];
+  for (const slice of DATA.slices) cards.push(cardHtml(slice, VERDICTS[slice.verdict]));
+  if (DATA.stays && remaining > 0) {
+    cards.push(cardHtml(
+      { ref: DATA.stays.ref, title: DATA.stays.title, note: DATA.stays.note, verdict: "stays", lines: remaining, estimate: hasEstimate, url: DATA.stays.url },
+      VERDICTS.stays
+    ));
+  }
+  el("cards").innerHTML = cards.join("");
+
+  if (DATA.decision) {
+    el("decision").hidden = false;
+    el("decision-text").textContent = DATA.decision;
+  }
+</script>
