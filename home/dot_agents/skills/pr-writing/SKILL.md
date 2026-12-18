@@ -202,6 +202,44 @@ Before and after posting:
 
 Text the user asked to post verbatim is exempt from this format.
 
+## Artifacts
+
+An artifact is evidence attached to a pull request. It lives on the PR's
+Artifacts tab, not in the description. Use one when the evidence is too long
+or too interactive for the description: a full test report, a change list, a
+before/after comparison, an interactive visual diff. The description keeps a
+short Evidence or UI block and points to the artifact by name.
+
+| Format | GitHub `type` | Use for |
+| --- | --- | --- |
+| Markdown | `generic` | Reports, change lists, notes |
+| HTML | `embedded_html` | Interactive evidence. Its scripts run in a sandbox with no network |
+
+Publish one with the REST endpoint, which creates it or replaces the artifact
+of the same name:
+
+```sh
+gh api --method PUT repos/OWNER/REPO/pulls/N/artifacts/NAME \
+  -f type=generic -f commit_oid=HEAD_SHA -F body=@artifact.md
+```
+
+- **Name.** The name is the title reviewers see. Use plain words and keep it
+  stable, so a republish replaces the same artifact instead of adding one.
+- **Commit.** `commit_oid` is the PR head the artifact describes. Take it from
+  the head you inspected, and do not publish if the head or base moved while
+  you were generating the artifact. The GitHub sample recipes do the same.
+- **Read back.** `gh api 'repos/OWNER/REPO/pulls/N/artifacts?commit_oid=all'`
+  shows each artifact's name, type and commit. Check them against what you
+  meant to publish.
+- **Preview.** Public preview. The account needs "Pull Request Artifacts" on
+  under Feature Preview on github.com, or the tab stays empty.
+- **Extension.** GitHub also ships a `gh pr-artifact` extension. Check
+  `gh extension list` before assuming it is installed.
+- **Pictures.** GitHub says Markdown artifacts can hold pictures and videos.
+  The embed syntax is not checked here, so confirm it against a live artifact
+  before relying on it. The `--attach` flow above covers the PR description
+  only.
+
 ## Identity
 
 Sign every piece of PR-facing prose you post, so readers know AI wrote it and
@@ -219,4 +257,6 @@ Code" footer rather than appearing next to it.
 when the model is not exposed.
 
 A PR description ends there. A comment uses the signature and the
-`<!-- claude:agent-reply -->` token under [Comment](#comment).
+`<!-- claude:agent-reply -->` token under [Comment](#comment). A Markdown
+artifact opens with the note above. An HTML artifact shows the note as its
+first visible element, since the body is a page rather than Markdown.
