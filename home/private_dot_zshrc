@@ -72,6 +72,11 @@ if [[ "$OSTYPE" == linux* ]]; then
   export FZF_BASE=/usr/share/fzf
 fi
 
+# Sign local Trama builds with the Developer ID identity on macOS.
+if [[ "$OSTYPE" == darwin* ]]; then
+  export TRAMA_SIGN_IDENTITY="Trama Code Signing"
+fi
+
 # Work tokens live outside this public repo, in a file that is never committed.
 if [[ -f "$HOME/.secrets.zsh" ]]; then
   source "$HOME/.secrets.zsh"
