@@ -35,7 +35,9 @@ A reference implementation shows a need, not a design. Learn its behaviour, then
 
 ## Building
 
-Fix the owner. A bug goes where it lives, whether that is the library, the shared component or the composition layer, and never gets an override, monkey patch or consumer-side workaround on top. A generic component is never taught about one of its consumers. Before writing anything new, find what already exists (the component, helper, formatter, package or official SDK) and use it with its full set of options; a parallel copy, a thin wrapper or a hand-rolled client is a defect.
+Fix the owner. A bug goes where it lives, whether that is the library, the shared component or the composition layer, and never gets an override, monkey patch or consumer-side workaround on top. A generic component is never taught about one of its consumers.
+
+Treat code as a liability and write the smallest complete change, with every edge case, fast path and rule here kept. Look before writing: the codebase, its dependencies or the platform usually already hold the function, type, module or tool, so use it with its full set of options; a parallel copy, a thin wrapper or a hand-rolled client is a defect. Abstract by meaning: one abstraction per idea whose uses change together, and separate code where two ideas only share a shape today (accidental duplication). Extract at the second real use, once it shows the idea's true shape, and make the extracted parts composable, so the next use combines them rather than adding a mode or flag to one.
 
 The simplest native mechanism wins: CSS over state, derived values over effects that sync them, a structural fix over an annotation. Regex parsing where structure exists, hard-coded offsets, and new props, flags or settings added to route around a problem all get rejected. Nothing the request didn't ask for goes in, whether files, pages, settings, limits, tests, comments or refactors; if something seems missing, offer it in the reply and wait.
 
@@ -69,6 +71,8 @@ Before any push, confirm the branch, its base, the repo it targets (in a fork, `
 
 To wait on a github.com PR (CI, a review, a push, a merge), never poll: no `gh pr checks --watch` and no `sleep` loop. Run `gh event listen --resource <pr-url> --event <types> --follow --timeout <duration>` in a background watcher and act on each event it pushes; CI is `com.github.pull_request.check_suite.status.changed.v1`, and `gh event listen --help` lists the rest. Events are thin and never replayed, so read the PR once (`gh pr checks`, `gh pr view`) when the stream attaches and again after every event. Conversation comments send no event, so pick those up on the next read. `gh pr checks` shows only pass or fail, and a job GitHub refuses to start (billing, a spending limit) states its reason only in its annotations, so read those for every failed check: take `<sha>` from `gh pr view <n> --json headRefOid -q .headRefOid`, list the failed check run ids with `gh api repos/<owner>/<repo>/commits/<sha>/check-runs -q '.check_runs[] | select(.conclusion=="failure") | .id'`, then run `gh api repos/<owner>/<repo>/check-runs/<id>/annotations -q '.[].message'` for each id. A check that finished before the stream attached sends no event, so this read is what shows it. Limits, errors and event types: https://docs.github.com/en/integrations/how-tos/using-github-event-streams
 
+Any other wait (a benchmark, a long build or test run, a job that writes a result file) never runs as a foreground `sleep` loop, because a foreground wait holds the turn and a steer from me cannot land until it returns. Start the job in the background and watch it with the Monitor tool where the harness has one, or with an until-loop that exits when the condition holds, then read its output. Only do a foreground wait when I explicitly ask for one.
+
 An external write (PR comment, review reply, ticket change, message) that a task I asked for implies is posted as part of that task, then checked for how it rendered. One that stands on its own, such as a comment nobody asked for, a message to a person or a new ticket, is drafted in chat for me first. A real write is never used to test a guard. Public artifacts carry no private names: internal paths, packages, repos or people.
 
 ## My machine and the budget
@@ -92,6 +96,8 @@ When a turn built or changed something, end with a report of about ten lines, wi
 3. One line on what you didn't verify, what you decided on your own, and what you'd do next.
 4. Screenshots inline for any UI change.
 5. Questions numbered, one sentence each with your recommendation first, so I can answer "1 yes, 2 no". Each one stands on its own: it names what it decides and what that thing is in plain words ("Merge the fix that stops build caches showing as changes onto main?"), never a bare verb like "land it?" that leans on earlier context I may not have read. Only the decisions the Autonomy section leaves to me.
+
+Questions, and any suggestions you end the turn with, sit below a `---` divider. The message ends with one bold line saying what to type to accept every recommendation at once, such as **Say "yes to all" to go ahead with all my recommendations.**
 
 Detail comes on request: when I ask you to explain or walk through a change, use the explain-change skill. Bookkeeping (checks run, files moved) goes in the progress file, named in one line at most.
 
