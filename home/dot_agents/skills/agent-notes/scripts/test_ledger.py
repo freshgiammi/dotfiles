@@ -135,9 +135,13 @@ class LedgerTests(unittest.TestCase):
 
         dropped_ask = self.run_ledger("add", "ask", "Drop this ask")
         self.assertEqual(dropped_ask.stdout.strip(), "A11")
-        closed_ask = self.run_ledger("close", "A11", "--as", "dropped")
+        settled = self.run_ledger("add", "question", "Settled by the ask?")
+        self.assertEqual(settled.stdout.strip(), "Q43")
+        self.assertEqual(self.run_ledger("close", "Q43", "--by", "A11").returncode, 0)
+        closed_ask = self.run_ledger("close", "A11")
         self.assertEqual(closed_ask.returncode, 0, closed_ask.stderr)
-        self.assertIn("· dropped. Drop this ask", self.archive_text())
+        self.assertNotIn("Drop this ask", self.archive_text())
+        self.assertNotIn("Drop this ask", self.ledger.read_text(encoding="utf-8"))
         next_ask = self.run_ledger("add", "ask", "Next ask")
         self.assertEqual(next_ask.stdout.strip(), "A12")
 

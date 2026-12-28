@@ -22,7 +22,8 @@ holds an absolute path to the vault or to a checkout.
 
 Note paths:
 
-- `Projects/<owner>/<repo>/ledger.md`
+- `Projects/<owner>/<repo>/ledger.md`: the live ledger. Only the `ledger` command writes it.
+- `Projects/<owner>/<repo>/ledger-archive/YYYY-MM.md`: closed decisions, facts and questions, filed by the month they closed.
 - `Projects/<owner>/<repo>/backlog/index.md` and `Projects/<owner>/<repo>/backlog/<slug>.md`
 - `Handoffs/<date>-<project-slug>-<topic>.md`
 
@@ -48,7 +49,7 @@ Every note starts with these fields, in this order:
 
 Then the fields that belong to the type:
 
-- `ledger`: `origin`, the thread or session it came from, as text.
+- `ledger`: `floor`, the highest ID used for each kind, as `{A: 0, D: 0, F: 0, Q: 0}`. The command writes it.
 - `handoff`: `from`, the ledger or note it came from, as a relative link.
 - `backlog-item`: `area` and `related`.
 - `backlog-index` and `reference`: none.
@@ -57,7 +58,7 @@ Status values:
 
 - `ledger`: `active`, `closed`.
 - `handoff`: `open`, `picked-up`, `done`.
-- `backlog-item`: `parked`, `in-progress`, `done`, `dropped`.
+- `backlog-item`: `parked`, `in-progress`.
 - `backlog-index`: `active`.
 - `reference`: `current`, `superseded`.
 
@@ -73,21 +74,54 @@ Sections are always present, in the order given. Write `None.` under a section w
 
 ## Ledger entries
 
+The ledger holds only what a later session needs and cannot look up: open asks, choices that still
+bind, gotchas and unanswered questions. Git and GitHub already hold merges, commits, versions and
+who is waiting on CI, so those stay out.
+
+- **One entry per choice.** Before `ledger add`, run `ledger find` on the subject. When a new round
+  changes a choice, add the new decision and close the old one by it in the same step, folding in
+  whatever still holds and any "rejected, not to be reused".
+- **Close at the end.** Before reporting, close every ask you finished and every fact your work made
+  stale. A closed ask is deleted: what it settled for good is a decision of its own.
+- **Stay under the budget.** When `ledger wake` warns about size, merge entries that say one thing
+  until the warning is gone.
+
+A ledger is written only with the `ledger` command. It locks the file, places each line under the
+heading for its kind, and refuses anything that breaks the format. Read it with `ledger wake`, which
+prints the live file, and search it with `ledger find <regex>` (add `--all` for the archive) or
+`ledger show <ID>`.
+
 Each entry is one line: the id in bold, the date, the status, then the text.
 
 ```markdown
-- **D3** · 2026-12-05 · reversed by A10. Local branches only, one commit per concern, nothing pushed.
+- **D3** · 2026-12-05 · active. Local branches only, one commit per concern, nothing pushed.
 ```
 
-Ids have one letter per section and a number that only grows: `A` for asks, `D` for decisions, `F`
-for facts, `Q` for open questions. A number is never reused.
+Ids have one letter per kind: `A` for asks, `D` for decisions, `F` for facts, `Q` for open questions.
+The command gives the next number above the floor and above every id in the live file and the
+archive, so a number is never reused.
 
-Status values per section:
+The text is one sentence, at most 200 bytes, on one line. Evidence such as commit SHAs and test counts
+goes in the pull request or commit, not in the entry.
 
-- Asks: `open`, `standing`, `done`, `deferred`, `dropped`.
-- Decisions: `active`, or `reversed by` the id that replaced it. The old line stays.
-- Facts: `current`, or `stale`.
-- Open questions: `open`, or `answered by` the id that answers it.
+Status values by kind:
+
+- Asks: `open`, `standing`, `waiting`, `deferred`; closing deletes the line.
+- Decisions: live `active`; archived `reversed by <ID>`.
+- Facts: live `current`; archived `stale`.
+- Open questions: live `open`; archived `answered by <ID>`.
+
+Commands:
+
+```sh
+ledger add decision "Proposal files go in the thread's outputs folder."   # prints the new ID
+ledger status A483 standing           # change a live status; the line stays in ledger.md
+ledger close Q114 --by D729           # a question answered by a decision; moves to the archive
+ledger close A480                     # an ask done or dropped; deletes the line
+ledger find "outputs folder" --all    # search the live file and the archive
+ledger show D729                      # one entry and the entry it links to
+ledger check                          # grammar, IDs, statuses, lengths, links, size
+```
 
 ## Links
 
