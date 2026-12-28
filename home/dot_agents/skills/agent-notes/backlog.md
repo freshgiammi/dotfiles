@@ -52,7 +52,7 @@ instead of being guessed. Re-read the file as that agent before reporting the it
 type: backlog-item
 title: <imperative title>
 project: <owner/repo>
-status: parked            # parked | in-progress | done | dropped
+status: parked            # parked | in-progress
 created: YYYY-MM-DD
 updated: YYYY-MM-DD
 area: <package, module or subsystem>
@@ -110,7 +110,7 @@ updated: YYYY-MM-DD
 ```
 
 List `in-progress` entries first, then `parked`, each group ordered by impact. A closed item
-keeps its entry, marked `done` or `dropped`, until the user asks to prune.
+leaves the index, and its note and `<slug>/` folder are deleted.
 
 ## Recall
 
@@ -134,5 +134,6 @@ update the item where they have moved.
   artifacts.
 - **Handoff.** Give the item together with the current state of its anchors, such as branches
   rebased or PRs merged since it was parked, addressed to the agent that will implement it.
-- **Starting and closing.** On start, set `status: in-progress` and `updated`. On completion, set
-  `done`, record the PR or commit under Context, and update the index entry.
+- **Starting and closing.** On start, set `status: in-progress` and `updated`. On completion, or
+  when the user drops it, delete the item as [the index format](#index-format) says and fix the
+  `related` fields that named it.

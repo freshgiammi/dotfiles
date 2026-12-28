@@ -316,6 +316,11 @@ def load_archives(archive_dir, errors):
     return archives
 
 
+def is_used(live, entry_id):
+    """Whether the floor covers an ID, so a missing entry was closed and deleted."""
+    return live is not None and int(entry_id[1:]) <= live.floor.get(entry_id[0], 0)
+
+
 def validate_entries(live, archives, all_entries, errors):
     seen = {}
     for entry in all_entries:
@@ -326,13 +331,6 @@ def validate_entries(live, archives, all_entries, errors):
             )
         else:
             seen[entry.id] = where
-        if live is not None:
-            floor = live.floor.get(entry.kind, 0)
-            if entry.num <= floor:
-                errors.append(
-                    "%s: %s is not above its floor %d; run init with a lower floor or pick a new ID"
-                    % (where, entry.id, floor)
-                )
     for entry in all_entries:
         m = LINK_RE.match(entry.status)
         if m:
@@ -341,7 +339,7 @@ def validate_entries(live, archives, all_entries, errors):
                 errors.append(
                     "%s:%d: %s links to itself" % (entry.label, entry.lineno, entry.id)
                 )
-            elif target not in seen:
+            elif target not in seen and not is_used(live, target):
                 errors.append(
                     "%s:%d: %s links to missing %s"
                     % (entry.label, entry.lineno, entry.id, target)
@@ -608,9 +606,6 @@ def command_close(args, base, ledger_path, archive_dir, lock_path):
     by = normalize_id(args.by) if args.by else None
     if by is not None and not re.match(r"^[DQA]\d+$", by):
         raise LedgerError("--by needs an ID like D729")
-    as_value = args.as_
-    if as_value is not None and as_value not in ("done", "dropped"):
-        raise LedgerError("--as takes only 'dropped' for an ask (default is done)")
     if not ledger_path.exists():
         raise LedgerError("no ledger at %s" % ledger_path)
     with FileLock(lock_path):
@@ -628,22 +623,21 @@ def command_close(args, base, ledger_path, archive_dir, lock_path):
         if kind == "A":
             if by is not None:
                 raise LedgerError(
-                    "closing an ask does not take --by; add a decision and close the ask done or dropped"
+                    "closing an ask does not take --by; add a decision and close the ask"
                 )
-            final_status = as_value or "done"
+            live.floor[kind] = max(live.floor.get(kind, 0), found.num)
+            live.entries.remove(found)
+            write_live(ledger_path, live.meta_items, live.floor, live.entries)
+            return
         elif kind == "D":
-            if as_value is not None:
-                raise LedgerError("closing a decision does not take --as; use --by <ID>")
             if by is None:
                 raise LedgerError("closing a decision needs --by <the ID that reverses it>")
             final_status = "reversed by %s" % by
         elif kind == "F":
-            if as_value is not None or by is not None:
-                raise LedgerError("closing a fact takes no --by or --as; it becomes stale")
+            if by is not None:
+                raise LedgerError("closing a fact takes no --by; it becomes stale")
             final_status = "stale"
         else:
-            if as_value is not None:
-                raise LedgerError("closing a question does not take --as; use --by <ID>")
             if by is None:
                 raise LedgerError("closing a question needs --by <the ID that answers it>")
             final_status = "answered by %s" % by
@@ -784,10 +778,9 @@ def build_parser():
     p.add_argument("status")
     p.set_defaults(func=command_status)
 
-    p = sub.add_parser("close", parents=[global_opts], help="move an entry to the archive")
+    p = sub.add_parser("close", parents=[global_opts], help="delete an ask, or move another entry to the archive")
     p.add_argument("id")
     p.add_argument("--by", default=None, help="entry ID that answers a question or reverses a decision")
-    p.add_argument("--as", dest="as_", default=None, help="'dropped' for a dropped ask")
     p.set_defaults(func=command_close)
 
     p = sub.add_parser("find", parents=[global_opts], help="search live entries; --all adds archives")
