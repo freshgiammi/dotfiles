@@ -5,7 +5,8 @@
   "permissions": {
     "defaultMode": "auto"
   },
-  "model": "haiku",
+  "model": "opus",{{ if stat (joinPath .chezmoi.homeDir ".config/claude/hooks.json") }}
+  "hooks": {{ output "cat" (joinPath .chezmoi.homeDir ".config/claude/hooks.json") }},{{ end }}
   "statusLine": {
     "type": "command",
     "command": "{{ .chezmoi.homeDir }}/.claude/statusline.sh",
@@ -40,7 +41,6 @@
       "autoCompactWindow": "auto"
     }
   },
-  "advisorModel": "opus",
   "tui": "fullscreen",
   "autoMemoryEnabled": true,
   "skipDangerousModePermissionPrompt": true,

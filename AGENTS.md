@@ -16,7 +16,7 @@ The user's home folder is live state. Investigate with read-only commands (`chez
 
 ## Public repo
 
-The repo is public, so a change carries only what anyone may read: no secrets, no work details (employer, orgs, internal repos, channels, people), no personal email. Identity comes from the prompts in `home/.chezmoi.yaml.tmpl`. Secrets live in `~/.secrets.zsh`, which `.zshrc` sources, and Claude Code's auto-mode rules in `~/.config/claude/auto-mode.json`, which `settings.json.tmpl` reads; both stay outside the repo. Grep a change for private names before committing.
+The repo is public, so a change carries only what anyone may read: no secrets, no work details (employer, orgs, internal repos, channels, people), no personal email. Identity comes from the prompts in `home/.chezmoi.yaml.tmpl`. Secrets live in `~/.secrets.zsh`, which `.zshrc` sources, and Claude Code's auto-mode rules and hooks in `~/.config/claude/auto-mode.json` and `~/.config/claude/hooks.json`, which `settings.json.tmpl` reads when they exist; all stay outside the repo. Grep a change for private names before committing.
 
 ## Agent skills
 
