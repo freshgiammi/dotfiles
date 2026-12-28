@@ -46,6 +46,9 @@ What I like and don't like in interfaces, mockups and the copy in them. These ar
 - **An overview widget is a preview card.** A widget that stands for another page on an overview or dashboard is a raised card in the project's card style: its total, a switch between its groups, the first few items (three by default) drawn with the full page's own row component, and a button to the full page. Never a one-line strip, and never the full list again.
   Why: "this widget should only be a rich preview of main items, not the whole list"; "should still be a card with a way to go to the page"; "no reason this should be a tiny element".
   <!-- 2026-11-25 -->
+- **Prevent before you warn.** When the product already knows an action can't run, or what it will cost, the control says so before the press: it is disabled with its reason on hover, or a small badge beside the thing names the cost ("Pauses 6 agents"). An error after the press is only for what couldn't be known before it, and a cost already on show needs no second confirmation unless the action destroys something.
+  Why: a refusal the product could foresee wastes the press, and every warning added to the page is clutter.
+  <!-- 2026-12-23: "being contextual helps, as well as preventing beforehand (so that we don't have to clutter the UI with additional warning elements)" -->
 - **A refused form answers next to the form, never in a toast.** A refusal of one field's value is that field's error line, under its control; a refusal of the whole submit sits beside the submit button. It stays until the person edits what it is about or the next answer replaces it, and the form stays open with what was typed. A toast is for an action with no form to answer in.
   Why: the toast covered the page far from the field it was about, and vanished before it was read.
   <!-- 2026-12-04: "give these feedbacks next to the form (below input, button, etc) rather than toast" -->
@@ -59,4 +62,6 @@ What I like and don't like in interfaces, mockups and the copy in them. These ar
 - **No tinted rings.** Badges, pills, state cards and bands are a faint fill of their hue, never a border in the same hue.
 - **State reads at a glance.** A kind or state (reads, edits, failed) is a coloured glyph, or a badge that always carries its icon; never plain words that get lost in a row.
   <!-- 2026-11-25: "badge can go below time and get an icon" -->
+- **An error is a quiet line, not a box.** It is the product's alert component in the row it is about: a small coloured icon, then text in the normal colour. No fill, border or band around it.
+  <!-- 2026-12-23: "the way the alerts/errors are presented is bad" -->
 - **State sits on the element that has it, never on its container.** A failed item is marked on its own row; the group, fold or section holding it stays plain.
